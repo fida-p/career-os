@@ -2,9 +2,11 @@
 
 These rules are mandatory for all development work on CareerOS. Read them before implementing any feature.
 
+The master requirements reference is `docs/product-requirements.md` (Master PRD v1.0). Implementation status is tracked in `docs/requirements-tracker.md`.
+
 ## Core Rules
 
-- Read the approved product requirements before implementing features.
+- Read the approved product requirements (`docs/product-requirements.md`) before implementing features.
 - Implement only the requested task.
 - Preserve existing architecture and approved design decisions.
 - Do not redesign existing functionality without approval.
