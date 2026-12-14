@@ -1,122 +1,111 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
+import { useEffect, useState, type ReactNode } from 'react'
 import './App.css'
 
+type Theme = 'light' | 'dark' | 'system'
+type IconName = 'brand' | 'today' | 'plan' | 'learn' | 'review' | 'settings' | 'target' | 'plus' | 'arrow' | 'clock' | 'sun' | 'moon' | 'monitor'
+
+const icons: Record<IconName, ReactNode> = {
+  brand: <><path d="m3 7 9-4 9 4-9 4-9-4Z"/><path d="m3 12 9 4 9-4M3 17l9 4 9-4"/></>,
+  today: <><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m5 5 2 2 4-4"/></>,
+  plan: <><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-12 4h2m3 0h2m-7 3h2m3 0h2"/></>,
+  learn: <path d="M12 5c-3-2-6-2-9-1v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-3-1-6-1-9 1v15"/>,
+  review: <><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5 9a8 8 0 0 1 13-4l2 2M19 15a8 8 0 0 1-13 4l-2-2"/></>,
+  settings: <><circle cx="12" cy="12" r="3"/><path d="M12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4M5.6 18.4 7 17m10-10 1.4-1.4"/><circle cx="12" cy="12" r="7"/></>,
+  target: <><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></>,
+  plus: <path d="M12 5v14M5 12h14"/>,
+  arrow: <path d="M5 12h14m-6-6 6 6-6 6"/>,
+  clock: <><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></>,
+  sun: <><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></>,
+  moon: <path d="M20 15.5A9 9 0 0 1 8.5 4 9 9 0 1 0 20 15.5Z"/>,
+  monitor: <><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/></>,
+}
+
+function Icon({ name }: { name: IconName }) {
+  return <svg className="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{icons[name]}</svg>
+}
+
+const themeKey = 'careeros.theme'
+function initialTheme(): Theme {
+  try {
+    const saved = localStorage.getItem(themeKey)
+    return saved === 'light' || saved === 'dark' || saved === 'system' ? saved : 'system'
+  } catch { return 'system' }
+}
+
+function useTheme() {
+  const [theme, setTheme] = useState<Theme>(initialTheme)
+  useEffect(() => {
+    const query = window.matchMedia('(prefers-color-scheme: dark)')
+    const apply = () => { document.documentElement.dataset.theme = theme === 'system' ? (query.matches ? 'dark' : 'light') : theme }
+    apply()
+    query.addEventListener('change', apply)
+    try { localStorage.setItem(themeKey, theme) } catch { /* Theme still works for this session. */ }
+    return () => query.removeEventListener('change', apply)
+  }, [theme])
+  return { theme, setTheme }
+}
+
+const destinations: { label: string; icon: IconName; available: boolean }[] = [
+  { label: 'Today', icon: 'today', available: true },
+  { label: 'Plan', icon: 'plan', available: false },
+  { label: 'Learn', icon: 'learn', available: false },
+  { label: 'Review', icon: 'review', available: false },
+  { label: 'Settings', icon: 'settings', available: false },
+]
+
+function Brand() {
+  return <div className="brand"><span className="brand-mark"><Icon name="brand" /></span><span className="brand-name">CareerOS</span></div>
+}
+
+function Navigation({ mobile = false }: { mobile?: boolean }) {
+  return <nav className={mobile ? 'mobile-nav' : 'workspace-nav'} aria-label={mobile ? 'Mobile workspace' : 'Workspace'}>
+    {destinations.map(({ label, icon, available }) => available ? (
+      <a key={label} className="nav-item active" href="#today" aria-current="page"><Icon name={icon}/><span className="nav-name">{label}</span></a>
+    ) : (
+      <button key={label} type="button" className="nav-item unavailable" disabled aria-label={`${label} — not implemented`} title={`${label} — not implemented`}><Icon name={icon}/><span className="nav-name">{label}</span><span className="nav-soon">Later</span></button>
+    ))}
+  </nav>
+}
+
+function Sidebar() {
+  return <aside className="sidebar"><Brand/><div className="nav-label">Workspace</div><Navigation/><div className="sidebar-footer">Personal workspace<span>v0.1 · Development</span></div></aside>
+}
+
+function ThemeControl({ theme, setTheme }: { theme: Theme; setTheme: (value: Theme) => void }) {
+  return <label className="theme-control"><Icon name={theme === 'light' ? 'sun' : theme === 'dark' ? 'moon' : 'monitor'}/><span className="sr-only">Appearance</span><select value={theme} onChange={event => { const value = event.target.value; if (value === 'light' || value === 'dark' || value === 'system') setTheme(value) }}><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+}
+
+function Section({ id, title, children, className = '', meta }: { id: string; title: string; children: ReactNode; className?: string; meta?: string }) {
+  return <section className={`section ${className}`} aria-labelledby={id}><header className="section-heading"><h2 id={id}>{title}</h2>{meta && <span className="meta">{meta}</span>}</header>{children}</section>
+}
+
+function EmptyState({ title, children }: { title: string; children: ReactNode }) {
+  return <div className="empty-state"><h3>{title}</h3><p>{children}</p></div>
+}
+
+function StudyCapacity() {
+  return <Section id="capacity-heading" title="Study capacity" className="panel capacity" meta="Today"><div className="capacity-value">—</div><p className="muted capacity-note">Availability not configured</p><dl className="metrics"><div><dt>Available</dt><dd>Not set</dd></div><div><dt>Planned</dt><dd>Not recorded</dd></div><div><dt>Actual</dt><dd>Not recorded</dd></div><div><dt>Unallocated</dt><dd>—</dd></div></dl><p className="panel-note">Set availability once planning is connected.</p></Section>
+}
+
+function Today() {
+  const date = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })
+  return <main id="today" tabIndex={-1} className="content">
+    <header className="page-heading"><div><h1>Today</h1><p>{date}</p></div><button className="button" type="button" disabled title="Task creation is not implemented"><Icon name="plus"/> Add task</button></header>
+    <section className="next-action" aria-labelledby="next-heading"><div><div className="eyebrow"><Icon name="target"/> Up next</div><h2 id="next-heading">Set up your learning plan</h2><p>Create or import a roadmap when planning becomes available.</p></div><button type="button" className="button primary" disabled title="Roadmap setup is not implemented">Set up roadmap <Icon name="arrow"/></button></section>
+    <div className="dashboard">
+      <Section id="plan-heading" title="Today's plan" className="plan"><EmptyState title="No tasks scheduled">Tasks will appear here when the planner is connected.</EmptyState></Section>
+      <Section id="revisions-heading" title="Due revisions" className="revisions"><EmptyState title="No revision records">Scheduled reviews will appear after learning sessions can be recorded.</EmptyState></Section>
+      <Section id="course-heading" title="Continue learning" className="panel continue"><div className="course-empty"><span className="course-icon"><Icon name="learn"/></span><div><h3>No active course</h3><p>Courses and learning activities will appear when the learning hub is connected.</p></div></div></Section>
+      <StudyCapacity/>
+      <Section id="deadlines-heading" title="Upcoming deadlines" className="deadlines"><EmptyState title="No deadlines recorded">Academic and learning commitments will appear here.</EmptyState></Section>
+    </div>
+    <footer className="development-note">Interface foundation · Learning records are not connected yet. Only appearance preferences are saved locally.</footer>
+  </main>
+}
+
 function App() {
-  const [count, setCount] = useState(0)
-
-  return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+  const { theme, setTheme } = useTheme()
+  return <div className="app-shell"><a className="skip-link" href="#today">Skip to content</a><Sidebar/><div className="workspace"><header className="topbar"><div className="mobile-brand"><Brand/></div><div className="breadcrumb"><span>Workspace</span><span aria-hidden="true">/</span><span>Today</span></div><ThemeControl theme={theme} setTheme={setTheme}/></header><Today/></div><Navigation mobile/></div>
 }
 
 export default App
