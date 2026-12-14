@@ -2,7 +2,7 @@
 
 These rules are mandatory for all development work on CareerOS. Read them before implementing any feature.
 
-The master requirements reference is `docs/product-requirements.md` (Master PRD v1.0). Implementation status is tracked in `docs/requirements-tracker.md`.
+Read the approved [Master PRD](docs/product-requirements.md), [course extension](docs/course-requirements-extension.md) and [information architecture](docs/information-architecture.md) before relevant implementation. Check the [requirements tracker](docs/requirements-tracker.md) and [development progress](docs/development-progress.md).
 
 ## Core Rules
 

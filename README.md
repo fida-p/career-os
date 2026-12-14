@@ -44,7 +44,9 @@ The project is under active development. It currently contains only the initiali
 
 ## Product Documentation
 
-- [Master Product Requirements Document](docs/product-requirements.md) — single source of truth for product requirements (v1.0, 14 December 2026)
+- [Master Product Requirements Document](docs/product-requirements.md) — foundational product requirements (v1.0, 14 December 2026)
+- [Course and Certification Requirements Extension](docs/course-requirements-extension.md) — additional learning management scope and acceptance criteria
+- [Information Architecture](docs/information-architecture.md) — sitemap, routes, workflows and traceability
 - [Requirements Implementation Tracker](docs/requirements-tracker.md) — requirement IDs, release assignments, priorities, implementation and verification status
 - [Development Progress](docs/development-progress.md) — task completion log and pending decisions
 

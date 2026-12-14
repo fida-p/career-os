@@ -4,7 +4,9 @@
 
 **Universal Adaptive Learning & Career Management System**  
 Version 1.0 · 14 December 2026 · Phase 0 · Proposed baseline  
-Product owner / sole user: the user · Distribution: Private
+Product owner / sole user: the user · Distribution: public-safe specification; application data private
+
+**Task 005 extension.** See [course requirements extension](course-requirements-extension.md) and [information architecture](information-architecture.md). Original requirements remain unchanged. The approved publication decision supersedes earlier private-repository guidance; user data remains private.
 
 **Purpose.** Establish a single source of truth for the product before design or implementation. This document consolidates the original 20-section planner [S1], the 12-section system upgrade [S2] and subsequent product decisions [S3]. It is not an implementation report. No code, hosting, persistent storage, scheduling or notifications have been implemented or verified by this PRD.
 

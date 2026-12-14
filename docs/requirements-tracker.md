@@ -1,6 +1,6 @@
 # CareerOS Requirements Implementation Tracker
 
-Source: `docs/product-requirements.md` (Master PRD v1.0, 14 December 2026)
+Sources: `docs/product-requirements.md` (Master PRD v1.0) and `docs/course-requirements-extension.md` (Task 005).
 Requirement IDs are stable references from the PRD. Do not duplicate the PRD here; this tracker records implementation planning only.
 
 Priority notation from PRD §2: **E0** = essential to first usable release (v0.1); **E1** = essential to full planned product, added after v0.1; **O** = optional enhancement after demonstrated need; **F** = future/conditional.
@@ -55,6 +55,43 @@ Priority notation from PRD §2: **E0** = essential to first usable release (v0.1
 | FR-39 | Secure online code execution, semantic search/RAG, advanced AI evaluation | Later | F | Not Started | Not Verified |
 
 
+## Additional Functional Requirements (course extension)
+
+| Req ID | Title | Release | Priority | Status | Verification |
+|---|---|---|---|---|---|
+| FR-45 | Learning providers | v0.1 Foundation | E0 | Not Started | Not Verified |
+| FR-46 | Course and programme catalog | v0.1 Foundation | E0 | Not Started | Not Verified |
+| FR-47 | Enrollment lifecycle | v0.1 Foundation | E0 | Not Started | Not Verified |
+| FR-48 | Flexible versioned course activities | v0.1 Foundation | E0 | Not Started | Not Verified |
+| FR-49 | Basic roadmap mapping | v0.1 Foundation | E0 | Not Started | Not Verified |
+| FR-50 | Course scheduling | v0.1 Foundation | E0 | Not Started | Not Verified |
+| FR-51 | Course activity completion and evidence | v0.1 Foundation | E0 | Not Started | Not Verified |
+| FR-52 | Basic course progress | v0.1 Foundation | E0 | Not Started | Not Verified |
+| FR-53 | Learning subscriptions and budget | v0.1 Foundation | E0 | Not Started | Not Verified |
+| FR-54 | Manual resources and opportunities | v0.1 Foundation | E0 | Not Started | Not Verified |
+| FR-55 | Advanced course version management | v0.2 Learning Intelligence | E1 | Not Started | Not Verified |
+| FR-56 | Weighted progress | v0.2 Learning Intelligence | E1 | Not Started | Not Verified |
+| FR-57 | Progress provenance and reconciliation | v0.2 Learning Intelligence | E1 | Not Started | Not Verified |
+| FR-58 | Coverage and knowledge gaps | v0.2 Learning Intelligence | E1 | Not Started | Not Verified |
+| FR-59 | No automatic mastery | v0.1 Foundation | E0 | Not Started | Not Verified |
+| FR-60 | Course replacement | v0.2 Learning Intelligence | E1 | Not Started | Not Verified |
+| FR-61 | Relevant resource recommendations | v0.2 Learning Intelligence | E1 | Not Started | Not Verified |
+| FR-62 | Resource classification | v0.2 Learning Intelligence | E1 | Not Started | Not Verified |
+| FR-63 | Explainable recommendations | v0.2 Learning Intelligence | E1 | Not Started | Not Verified |
+| FR-64 | Opportunity freshness review | v0.2 Learning Intelligence | E1 | Not Started | Not Verified |
+| FR-65 | Opportunity comparison and verification history | v0.2 Learning Intelligence | E1 | Not Started | Not Verified |
+| FR-66 | Enhanced course planning | v0.2 Learning Intelligence | E1 | Not Started | Not Verified |
+| FR-67 | Adaptive course capacity planning | v0.2 Learning Intelligence | E1 | Not Started | Not Verified |
+| FR-68 | Unfinished course activity recovery | v0.2 Learning Intelligence | E1 | Not Started | Not Verified |
+| FR-69 | Course progress analytics | v0.2 Learning Intelligence | E1 | Not Started | Not Verified |
+| FR-70 | Credential repository | v0.3 Career & Projects | E1 | Not Started | Not Verified |
+| FR-71 | Credential issuance and verification | v0.3 Career & Projects | E1 | Not Started | Not Verified |
+| FR-72 | Certification examinations | v0.3 Career & Projects | E1 | Not Started | Not Verified |
+| FR-73 | Expiry and renewal | v0.3 Career & Projects | E1 | Not Started | Not Verified |
+| FR-74 | Course-to-project evidence | v0.3 Career & Projects | E1 | Not Started | Not Verified |
+| FR-75 | Credential-to-career mapping | v0.3 Career & Projects | E1 | Not Started | Not Verified |
+| FR-76 | Conditional external learning integrations | Later | O | Not Started | Not Verified |
+
 ## Non-Functional Requirements (§10.3)
 
 | Req ID | Title | Release | Priority | Status | Verification |
@@ -70,14 +107,21 @@ Priority notation from PRD §2: **E0** = essential to first usable release (v0.1
 | NFR-09 | Observability: actionable errors, job-run states, manual retry | v0.1 Foundation | — | Not Started | Not Verified |
 | NFR-10 | Product quality: real data, explicit states, no fictional metrics | v0.1 Foundation | — | Not Started | Not Verified |
 
+## Additional Non-Functional Requirements (course extension)
+
+| Req ID | Title | Release | Priority | Status | Verification |
+|---|---|---|---|---|---|
+| NFR-11 | Private learning and credential data | v0.1 Foundation | — | Not Started | Not Verified |
+| NFR-12 | No external platform passwords | v0.1 Foundation | — | Not Started | Not Verified |
+
 ## Summary
 
 | Category | Count | Not Started | Verification Pending |
 |---|---|---|---|
-| Functional Requirements (FR-01 to FR-44) | 44 | 44 | 0 |
-| Non-Functional Requirements (NFR-01 to NFR-10) | 10 | 10 | 0 |
-| **Total** | **54** | **54** | **0** |
+| Functional Requirements (FR-01 to FR-76) | 76 | 76 | 76 |
+| Non-Functional Requirements (NFR-01 to NFR-12) | 12 | 12 | 12 |
+| **Total** | **88** | **88** | **88** |
 
 **Implementation status basis:** All features are marked "Not Started" because Task 002 established only the initialized application scaffold (React, TypeScript, Vite, ESLint). No CareerOS application features have been implemented yet. No implementation evidence exists to justify any other status.
 
-**Release assignments:** Taken directly from PRD §2 (release strategy table) and the priority column in §§4–9. No assignments were invented.
+**Release assignments:** Taken directly from PRD §2 (release strategy table) and the priority column in §§4–9. FR-41 and FR-42 retain provisional assignments. New course requirement releases follow the Task 005 extension.
