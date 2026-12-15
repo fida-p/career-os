@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "request_id": "ad4a61b1-7dd0-4ed2-9b87-f2b346d691af",
+  "roadmap": {
+    "title": "Sample learning curriculum",
+    "description": "Synthetic example only; not personal learning data."
+  },
+  "stages": [
+    {
+      "title": "Foundation",
+      "phases": [
+        {
+          "title": "First steps",
+          "modules": [
+            {
+              "title": "Structured practice",
+              "topics": [
+                {
+                  "key": "topic-basics",
+                  "title": "Basic concepts",
+                  "difficulty": "beginner",
+                  "estimated_minutes": 60,
+                  "priority": 3,
+                  "target_level": 2,
+                  "prerequisites": [],
+                  "objectives": [
+                    {
+                      "key": "objective-explain",
+                      "title": "Explain a concept",
+                      "description": "Explain the concept in your own words.",
+                      "rubric": "Provide an accurate explanation and a simple example.",
+                      "target_level": 2
+                    }
+                  ]
+                },
+                {
+                  "key": "topic-application",
+                  "title": "Apply concepts",
+                  "difficulty": "beginner",
+                  "estimated_minutes": 90,
+                  "prerequisites": [
+                    "topic-basics"
+                  ],
+                  "objectives": [
+                    {
+                      "key": "objective-apply",
+                      "title": "Solve a small exercise",
+                      "description": "Solve an unfamiliar exercise and describe the reasoning."
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
