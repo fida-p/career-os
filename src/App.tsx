@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import './App.css'
+import AuthGate from './AuthGate'
 
 type Theme = 'light' | 'dark' | 'system'
 type IconName = 'brand' | 'today' | 'plan' | 'learn' | 'review' | 'settings' | 'target' | 'plus' | 'arrow' | 'clock' | 'sun' | 'moon' | 'monitor'
@@ -99,13 +100,17 @@ function Today() {
       <StudyCapacity/>
       <Section id="deadlines-heading" title="Upcoming deadlines" className="deadlines"><EmptyState title="No deadlines recorded">Academic and learning commitments will appear here.</EmptyState></Section>
     </div>
-    <footer className="development-note">Interface foundation · Learning records are not connected yet. Only appearance preferences are saved locally.</footer>
+    <footer className="development-note">Interface foundation · Learning records are not connected yet. Learning records are not cached locally; this browser retains the sign-in session and appearance preference.</footer>
   </main>
+}
+
+function Workspace({ theme, setTheme, signOut }: { theme: Theme; setTheme: (value: Theme) => void; signOut: () => void }) {
+  return <div className="app-shell"><a className="skip-link" href="#today">Skip to content</a><Sidebar/><div className="workspace"><header className="topbar"><div className="mobile-brand"><Brand/></div><div className="breadcrumb"><span>Workspace</span><span aria-hidden="true">/</span><span>Today</span></div><div className="workspace-controls"><ThemeControl theme={theme} setTheme={setTheme}/><button type="button" className="button" onClick={signOut}>Sign out</button></div></header><Today/></div><Navigation mobile/></div>
 }
 
 function App() {
   const { theme, setTheme } = useTheme()
-  return <div className="app-shell"><a className="skip-link" href="#today">Skip to content</a><Sidebar/><div className="workspace"><header className="topbar"><div className="mobile-brand"><Brand/></div><div className="breadcrumb"><span>Workspace</span><span aria-hidden="true">/</span><span>Today</span></div><ThemeControl theme={theme} setTheme={setTheme}/></header><Today/></div><Navigation mobile/></div>
+  return <AuthGate brand={<Brand/>} appearance={<ThemeControl theme={theme} setTheme={setTheme}/>}>{signOut => <Workspace theme={theme} setTheme={setTheme} signOut={signOut}/>}</AuthGate>
 }
 
 export default App
