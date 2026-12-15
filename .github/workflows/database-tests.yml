@@ -3,7 +3,8 @@ name: Database Security Tests
 on:
   push:
     branches:
-      - test/database-foundation
+      - main
+      - "test/**"
   pull_request:
     branches:
       - main
