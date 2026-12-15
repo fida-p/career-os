@@ -1,6 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import './App.css'
 import AuthGate from './AuthGate'
+import Settings from './Settings'
+import type { SupabaseClient } from '@supabase/supabase-js'
+
+type Page = 'today' | 'settings'
 
 type Theme = 'light' | 'dark' | 'system'
 type IconName = 'brand' | 'today' | 'plan' | 'learn' | 'review' | 'settings' | 'target' | 'plus' | 'arrow' | 'clock' | 'sun' | 'moon' | 'monitor'
@@ -51,25 +55,25 @@ const destinations: { label: string; icon: IconName; available: boolean }[] = [
   { label: 'Plan', icon: 'plan', available: false },
   { label: 'Learn', icon: 'learn', available: false },
   { label: 'Review', icon: 'review', available: false },
-  { label: 'Settings', icon: 'settings', available: false },
+  { label: 'Settings', icon: 'settings', available: true },
 ]
 
 function Brand() {
   return <div className="brand"><span className="brand-mark"><Icon name="brand" /></span><span className="brand-name">CareerOS</span></div>
 }
 
-function Navigation({ mobile = false }: { mobile?: boolean }) {
+function Navigation({ page, mobile = false }: { page: Page; mobile?: boolean }) {
   return <nav className={mobile ? 'mobile-nav' : 'workspace-nav'} aria-label={mobile ? 'Mobile workspace' : 'Workspace'}>
     {destinations.map(({ label, icon, available }) => available ? (
-      <a key={label} className="nav-item active" href="#today" aria-current="page"><Icon name={icon}/><span className="nav-name">{label}</span></a>
+      <a key={label} className={`nav-item${page === label.toLowerCase() ? ' active' : ''}`} href={`#${label.toLowerCase()}`} aria-current={page === label.toLowerCase() ? 'page' : undefined}><Icon name={icon}/><span className="nav-name">{label}</span></a>
     ) : (
       <button key={label} type="button" className="nav-item unavailable" disabled aria-label={`${label} — not implemented`} title={`${label} — not implemented`}><Icon name={icon}/><span className="nav-name">{label}</span><span className="nav-soon">Later</span></button>
     ))}
   </nav>
 }
 
-function Sidebar() {
-  return <aside className="sidebar"><Brand/><div className="nav-label">Workspace</div><Navigation/><div className="sidebar-footer">Personal workspace<span>v0.1 · Development</span></div></aside>
+function Sidebar({ page }: { page: Page }) {
+  return <aside className="sidebar"><Brand/><div className="nav-label">Workspace</div><Navigation page={page}/><div className="sidebar-footer">Personal workspace<span>v0.1 · Development</span></div></aside>
 }
 
 function ThemeControl({ theme, setTheme }: { theme: Theme; setTheme: (value: Theme) => void }) {
@@ -85,14 +89,14 @@ function EmptyState({ title, children }: { title: string; children: ReactNode })
 }
 
 function StudyCapacity() {
-  return <Section id="capacity-heading" title="Study capacity" className="panel capacity" meta="Today"><div className="capacity-value">—</div><p className="muted capacity-note">Availability not configured</p><dl className="metrics"><div><dt>Available</dt><dd>Not set</dd></div><div><dt>Planned</dt><dd>Not recorded</dd></div><div><dt>Actual</dt><dd>Not recorded</dd></div><div><dt>Unallocated</dt><dd>—</dd></div></dl><p className="panel-note">Set availability once planning is connected.</p></Section>
+  return <Section id="capacity-heading" title="Study capacity" className="panel capacity" meta="Today"><div className="capacity-value">—</div><p className="muted capacity-note">Availability not configured</p><dl className="metrics"><div><dt>Available</dt><dd>Not set</dd></div><div><dt>Planned</dt><dd>Not recorded</dd></div><div><dt>Actual</dt><dd>Not recorded</dd></div><div><dt>Unallocated</dt><dd>—</dd></div></dl><p className="panel-note">Availability setup is coming in the next step.</p></Section>
 }
 
 function Today() {
   const date = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })
   return <main id="today" tabIndex={-1} className="content">
     <header className="page-heading"><div><h1>Today</h1><p>{date}</p></div><button className="button" type="button" disabled title="Task creation is not implemented"><Icon name="plus"/> Add task</button></header>
-    <section className="next-action" aria-labelledby="next-heading"><div><div className="eyebrow"><Icon name="target"/> Up next</div><h2 id="next-heading">Set up your learning plan</h2><p>Create or import a roadmap when planning becomes available.</p></div><button type="button" className="button primary" disabled title="Roadmap setup is not implemented">Set up roadmap <Icon name="arrow"/></button></section>
+    <section className="next-action" aria-labelledby="next-heading"><div><div className="eyebrow"><Icon name="target"/> Up next</div><h2 id="next-heading">Your learning profile</h2><p>Manage your profile and goals. Roadmap planning will be added next.</p></div><a href="#settings" className="button primary" style={{ textDecoration: 'none' }}>Open settings <Icon name="arrow"/></a></section>
     <div className="dashboard">
       <Section id="plan-heading" title="Today's plan" className="plan"><EmptyState title="No tasks scheduled">Tasks will appear here when the planner is connected.</EmptyState></Section>
       <Section id="revisions-heading" title="Due revisions" className="revisions"><EmptyState title="No revision records">Scheduled reviews will appear after learning sessions can be recorded.</EmptyState></Section>
@@ -104,13 +108,20 @@ function Today() {
   </main>
 }
 
-function Workspace({ theme, setTheme, signOut }: { theme: Theme; setTheme: (value: Theme) => void; signOut: () => void }) {
-  return <div className="app-shell"><a className="skip-link" href="#today">Skip to content</a><Sidebar/><div className="workspace"><header className="topbar"><div className="mobile-brand"><Brand/></div><div className="breadcrumb"><span>Workspace</span><span aria-hidden="true">/</span><span>Today</span></div><div className="workspace-controls"><ThemeControl theme={theme} setTheme={setTheme}/><button type="button" className="button" onClick={signOut}>Sign out</button></div></header><Today/></div><Navigation mobile/></div>
+function Workspace({ theme, setTheme, signOut, client, userId }: { theme: Theme; setTheme: (value: Theme) => void; signOut: () => void; client: SupabaseClient; userId: string }) {
+  const readPage = (): Page => window.location.hash === '#settings' ? 'settings' : 'today'
+  const [page, setPage] = useState<Page>(readPage)
+  useEffect(() => {
+    const update = () => setPage(window.location.hash === '#settings' ? 'settings' : 'today')
+    window.addEventListener('hashchange', update)
+    return () => window.removeEventListener('hashchange', update)
+  }, [])
+  return <div className="app-shell"><a className="skip-link" href={`#${page}`}>Skip to content</a><Sidebar page={page}/><div className="workspace"><header className="topbar"><div className="mobile-brand"><Brand/></div><div className="breadcrumb"><span>Workspace</span><span aria-hidden="true">/</span><span>{page === 'settings' ? 'Settings' : 'Today'}</span></div><div className="workspace-controls"><ThemeControl theme={theme} setTheme={setTheme}/><button type="button" className="button" onClick={signOut}>Sign out</button></div></header>{page === 'settings' ? <Settings client={client} userId={userId}/> : <Today/>}</div><Navigation page={page} mobile/></div>
 }
 
 function App() {
   const { theme, setTheme } = useTheme()
-  return <AuthGate brand={<Brand/>} appearance={<ThemeControl theme={theme} setTheme={setTheme}/>}>{signOut => <Workspace theme={theme} setTheme={setTheme} signOut={signOut}/>}</AuthGate>
+  return <AuthGate brand={<Brand/>} appearance={<ThemeControl theme={theme} setTheme={setTheme}/>}>{(signOut, client, userId) => <Workspace key={userId} theme={theme} setTheme={setTheme} signOut={signOut} client={client} userId={userId}/>}</AuthGate>
 }
 
 export default App

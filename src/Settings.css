@@ -1,0 +1,26 @@
+.settings-content { max-width: 1100px; }
+.settings-grid { display: grid; gap: 20px; max-width: 800px; }
+.settings-panel { min-width: 0; padding: 22px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); display: grid; gap: 12px; }
+.settings-panel h2 { font-size: 18px; font-weight: 650; }
+.settings-panel h3 { font-size: 15px; font-weight: 650; }
+.settings-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.settings-form { display: grid; gap: 12px; }
+.settings-form fieldset { display: grid; gap: 8px; min-width: 0; border: 0; margin: 0; padding: 0; }
+.settings-form label { font-size: 14px; font-weight: 600; margin-top: 6px; }
+.settings-form input, .settings-form textarea, .settings-form select { width: 100%; min-width: 0; min-height: var(--touch); }
+.settings-form textarea { resize: vertical; }
+.settings-inline { display: flex; gap: 8px; flex-wrap: wrap; }
+.settings-inline input { flex: 1 1 180px; }
+.settings-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.settings-actions .primary:hover:not(:disabled) { background: var(--accent); filter: brightness(.94); }
+.settings-success { font-size: 14px; color: var(--text); border-left: 3px solid var(--accent); padding: 8px 12px; background: var(--selected); }
+.settings-checkbox { display: flex; align-items: center; gap: 8px; min-height: var(--touch); font-size: 14px; }
+.settings-checkbox input { width: 18px; height: 18px; accent-color: var(--accent); }
+.goals-list { padding: 0; margin: 0; list-style: none; }
+.goals-list li { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; border-top: 1px solid var(--border); padding: 14px 0; }
+.goals-list li > div { min-width: 0; }
+.goals-list p { font-size: 14px; margin-top: 4px; white-space: pre-wrap; }
+.goals-list .goal-meta { font-size: 12px; margin: 0 0 4px; color: var(--muted); }
+.settings-empty { color: var(--muted); font-size: 14px; border-top: 1px solid var(--border); padding-top: 12px; }
+.goal-form { border-top: 1px solid var(--border); padding-top: 16px; }
+@media (max-width: 639px) { .settings-panel { padding: 16px; } }

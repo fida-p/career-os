@@ -6,7 +6,7 @@ import './AuthGate.css'
 type Props = {
   brand: ReactNode
   appearance: ReactNode
-  children: (signOut: () => void) => ReactNode
+  children: (signOut: () => void, client: SupabaseClient, userId: string) => ReactNode
 }
 type Access = { key: string; state: 'allowed' | 'denied' | 'error' }
 
@@ -106,7 +106,7 @@ function ConnectedGate({ client, brand, appearance, children }: Props & { client
     finally { setSigningOut(false) }
   }
   const current = access?.key === key ? access?.state : undefined
-  if (session && current === 'allowed' && !signingOut && !logoutError) return children(() => { void signOut() })
+  if (session && current === 'allowed' && !signingOut && !logoutError) return children(() => { void signOut() }, client, session.user.id)
   let content: ReactNode
   if (signingOut) content = <><h1 id="auth-heading">Signing out</h1><p role="status">Closing your session…</p></>
   else if (logoutError) content = <><h1 id="auth-heading">Sign-out incomplete</h1><p role="alert">Your session could not be closed. The workspace is locked. Retry before leaving a shared device.</p><button className="button auth-submit" onClick={() => { void signOut() }}>Retry sign out</button></>
