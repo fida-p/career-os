@@ -106,6 +106,7 @@ function Goals({ client, userId, initial }: Context & { initial: Goal[] }) {
 }
 
 export default function Settings({ client, userId }: Context) {
+  const [recoveryStarted, setRecoveryStarted] = useState(false)
   const [savedZone, setSavedZone] = useState<string | null | undefined>(undefined)
   const [attempt, setAttempt] = useState(0)
   const [data, setData] = useState<{ attempt: number; value: Loaded | null } | null>(null)
@@ -120,8 +121,13 @@ export default function Settings({ client, userId }: Context) {
   const current = data?.attempt === attempt ? data : null
   return <main id="settings" tabIndex={-1} className="content settings-content">
     <header className="page-heading"><div><h1>Settings</h1><p>Set up your personal learning workspace.</p></div></header>
-    {!current ? <p role="status">Loading your settings…</p> : !current.value ? <section className="settings-panel"><p role="alert">Could not load your settings. Check your connection and retry.</p><button className="button" onClick={() => setAttempt(n => n + 1)}>Retry</button></section> : <div className="settings-grid"><ProfileForm client={client} userId={userId} profile={current.value.profile} onTimezoneSaved={setSavedZone}/><Goals client={client} userId={userId} initial={current.value.goals}/><CapacitySettings key={savedZone === undefined ? current.value.profile.timezone ?? "" : savedZone ?? ""} client={client} userId={userId}/>
-      <section className="settings-panel"><h2>Learning expenses</h2><a href="#learn/courses/subscriptions">Manage subscriptions</a></section>
-      <Backup client={client} userId={userId}/></div>}
+    {!current ? <p role="status">Loading your settings…</p> : !current.value ? <section className="settings-panel"><p role="alert">Could not load your settings. Check your connection and retry.</p><button className="button" onClick={() => setAttempt(n => n + 1)}>Retry</button></section> : <div className="settings-grid">
+      {!recoveryStarted && <>
+        <ProfileForm client={client} userId={userId} profile={current.value.profile} onTimezoneSaved={setSavedZone}/>
+        <Goals client={client} userId={userId} initial={current.value.goals}/>
+        <CapacitySettings key={savedZone === undefined ? current.value.profile.timezone ?? "" : savedZone ?? ""} client={client} userId={userId}/>
+        <section className="settings-panel"><h2>Learning expenses</h2><a href="#learn/courses/subscriptions">Manage subscriptions</a></section>
+      </>}
+      <Backup client={client} userId={userId} onRestoreStart={() => setRecoveryStarted(true)}/></div>}
   </main>
 }

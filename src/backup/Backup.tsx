@@ -2,14 +2,14 @@ import { useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { BackupError, checkBackup, downloadBackup, inspectArchive, maximumBytes, type Preview } from './backupData'
 
-export default function Backup({ client, userId }: { client: SupabaseClient; userId: string }) {
+export default function Backup({ client, userId, onRestoreStart }: { client: SupabaseClient; userId: string; onRestoreStart: () => void }) {
   const [file, setFile] = useState<File>()
   const [preview, setPreview] = useState<{ raw: string; info: Preview }>()
   const [pending, setPending] = useState('')
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [confirmed, setConfirmed] = useState(false)
-  const [restored, setRestored] = useState(false)
+  const [recovery, setRecovery] = useState<'restored' | 'unconfirmed'>()
 
   function reset() {
     setPreview(undefined)
@@ -33,10 +33,13 @@ export default function Backup({ client, userId }: { client: SupabaseClient; use
         const info = await checkBackup(client, raw)
         setPreview({ raw, info })
       } else if (action === 'restore' && preview?.info.ready && confirmed) {
+        // Retire empty profile editors before replay, even if the response is lost.
+        onRestoreStart()
         await checkBackup(client, preview.raw, true)
-        setRestored(true)
+        setRecovery('restored')
       }
     } catch (cause) {
+      if (action === 'restore') setRecovery('unconfirmed')
       setError(cause instanceof BackupError ? cause.message : 'Operation could not be confirmed. Reload and check before retrying.')
     } finally { setPending('') }
   }
@@ -44,8 +47,9 @@ export default function Backup({ client, userId }: { client: SupabaseClient; use
   const info = preview?.info
   return <section className="settings-panel" aria-labelledby="backup-heading" aria-busy={!!pending}>
     <h2 id="backup-heading">Backup and recovery</h2>
-    {restored ? <>
-      <p role="status">Workspace restored. Reload to see your records.</p>
+    {recovery ? <>
+      {recovery === 'restored' ? <p role="status">Workspace restored. Reload to see your records.</p> :
+        <p role="alert">{error} Reload the workspace before making changes.</p>}
       <button className="button primary" onClick={() => window.location.reload()}>Reload workspace</button>
     </> : <>
       <p className="muted">Save a copy weekly and before large imports. The signed JSON file contains private records and evidence links in plain text. Store it securely, with the administrator recovery key kept separately. Save external files separately.</p>

@@ -6,7 +6,7 @@ import { chromium } from 'playwright-core'
 import { build, preview } from 'vite'
 import axe from 'axe-core'
 
-export async function runBrowser({ url, userId, owner, other, outDir }) {
+export async function runBrowser({ url, userId, owner, other, outDir, restoreArchive }) {
   assert.match(url, /^http:\/\/127\.0\.0\.1:\d+$/)
   await build({
     build: { outDir, emptyOutDir: false },
@@ -84,6 +84,26 @@ export async function runBrowser({ url, userId, owner, other, outDir }) {
   }
   try {
     const base = server.resolvedUrls.local[0]
+    if (restoreArchive) {
+      await page.goto(base + '#settings')
+      await login('owner@example.invalid')
+      assert.equal(await page.locator('#profile-zone').inputValue(), '')
+      await label('Backup file').setInputFiles({
+        name: 'synthetic.backup', mimeType: 'application/json', buffer: Buffer.from(restoreArchive),
+      })
+      await button('Validate backup').click()
+      await visible(/Signature verified/)
+      assert.ok(await button('Restore backup').isDisabled())
+      await page.getByLabel(/transfer ownership/).check()
+      await button('Restore backup').click()
+      await visible(/Workspace restored/)
+      assert.equal(await button('Save profile').count(), 0)
+      await button('Reload workspace').click()
+      assert.equal(await page.locator('#profile-zone').inputValue(), 'UTC')
+      assert.deepEqual(failures, [])
+      console.log('Browser confirmed recovery, retired blank editors and reloaded the restored profile')
+      return
+    }
     await page.goto(base + '#plan/roadmaps')
     await login('other@example.invalid')
     await visible('Access not authorized')

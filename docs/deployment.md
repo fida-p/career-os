@@ -2,6 +2,8 @@
 
 Branch review candidate. No hosting, account change or migration to a personal database is part of this build. The existing four migrations remain unchanged. Obtain owner approval before any production operation.
 
+For the existing installation at migration `20261215000300`, use the [Windows PowerShell procedure](windows-deployment.md). Keep the current frontend until all seven migrations and backup arrangements are verified.
+
 ## Reproduce locally
 
 Use Node 24 and the committed lockfile. No service, billing changes or application credentials are required for the automated checks.
@@ -14,9 +16,9 @@ npm test
 npm run build
 ```
 
-For database and browser tests, use [the isolated Linux or WSL runner](local-db-tests.md). It creates its own databases and never connects to the app's configured project. Run the repository's Supabase database CI after approval to publish the branch. The separate frontend workflow builds without secrets and does not deploy.
+For database and browser tests, use [the isolated Linux or WSL runner](local-db-tests.md). It creates its own databases and never connects to the app's configured project. Check both GitHub Actions workflows on the exact release commit. The separate frontend workflow builds without secrets and does not deploy.
 
-For interactive development, use a dedicated non-production HTTPS Supabase project with the full schema and a synthetic owner. Create an ignored `.env.local` file using the blank template below. Configure the URL and publishable key, then restart `npm run dev`. Missing credentials intentionally lock the workspace. Browser-visible variables must never contain a database password, recovery key or service-role credential.
+For interactive development, use a dedicated non-production HTTPS Supabase project with the full schema and a synthetic owner. Create an ignored `.env.local` file using the blank template below. Configure the URL and publishable key, then restart `npm run dev`. With both values absent the workspace stays locked. Incomplete configuration, credential-bearing URLs and keys outside the publishable format stop the build. Browser-visible variables must never contain a database password, recovery key or service-role credential.
 
 ```dotenv
 VITE_SUPABASE_URL=

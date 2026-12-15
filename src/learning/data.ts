@@ -5,7 +5,7 @@ import { localDate } from '../capacityData.ts'
 
 export type Context = { client: SupabaseClient; userId: string; route: string }
 export type Topic = { id: string; version_id: string; topic_id: string; title: string; description: string | null }
-export type Task = { activity_id: string | null; id: string; title: string; status: 'scheduled' | 'completed' | 'deferred' | 'cancelled'; scheduled_date: string; estimated_minutes: number; roadmap_topic_id: string | null }
+export type Task = { revision: number; activity_id: string | null; id: string; title: string; status: 'scheduled' | 'completed' | 'deferred' | 'cancelled'; scheduled_date: string; estimated_minutes: number; roadmap_topic_id: string | null }
 type Version = { id: string; title: string; version_number: number }
 type Edge = { roadmap_topic_id: string; prerequisite_topic_id: string }
 type Objective = {
@@ -41,7 +41,7 @@ export async function loadLearning(context: Context, signal: AbortSignal) {
     read<Review>('review_items', 'id,version_id,roadmap_topic_id,learned_on,last_reviewed_on,step,revision,due_date,corrective'),
     reviewing ? read<Attempt>('review_attempts', 'id,review_id,expected_revision,rating,reviewed_on,reflection,override_reason,next_due,created_at') : [],
     reviewing ? [] : read<{ version_id: string; status: string }>('roadmap_enrollments', 'version_id,status'),
-    reviewing ? [] : read<Task>('study_tasks', 'id,title,status,scheduled_date,estimated_minutes,roadmap_topic_id,activity_id'),
+    reviewing ? [] : read<Task>('study_tasks', 'id,title,status,scheduled_date,estimated_minutes,roadmap_topic_id,activity_id,revision'),
     reviewing ? [] : read<Edge>('topic_prerequisites', 'roadmap_topic_id,prerequisite_topic_id', 'roadmap_topic_id,prerequisite_topic_id'),
     reviewing ? [] : read<Objective>('roadmap_objectives', 'roadmap_topic_id,objective_id,position,title,description,rubric,target_level'),
     reviewing ? [] : read<StudySession>('study_sessions', 'id,task_id,roadmap_topic_id,objective_id,studied_on,minutes,source,outcome,assistance,notes,evidence,completed_task,created_at'),

@@ -30,6 +30,9 @@ function prepare() {
     create role service_role bypassrls;
     create role authenticator login noinherit;
     grant anon, authenticated to authenticator;
+    -- Exercise explicit revocation even on installations with generous API defaults.
+    alter default privileges in schema public grant all on tables to anon,authenticated,service_role;
+    alter default privileges in schema public grant all on functions to anon,authenticated,service_role;
     create schema extensions;
     create schema auth;
     create table auth.users(id uuid primary key, email text);
@@ -52,6 +55,21 @@ function prepare() {
       }
     }
   }
+  const unsafeGrants = sql(`
+    select c.relname from pg_class c join pg_namespace n on n.oid=c.relnamespace
+    where n.nspname in ('public','careeros_private') and c.relkind='r'
+    and (not c.relrowsecurity or has_table_privilege('anon',c.oid,'select,insert,update,delete,truncate')
+      or has_table_privilege('authenticated',c.oid,'delete,truncate')
+      or has_table_privilege('service_role',c.oid,'select,insert,update,delete,truncate'));
+    select p.proname from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+    where n.nspname in ('public','careeros_private')
+    and (has_function_privilege('anon',p.oid,'execute') or has_function_privilege('service_role',p.oid,'execute')
+      or (p.prosecdef and not coalesce(p.proconfig @> array['search_path=""'],false))
+      or (n.nspname='careeros_private' and p.proname not in ('is_owner','valid_timezone')
+        and has_function_privilege('authenticated',p.oid,'execute')));
+  `)
+  assert.equal(unsafeGrants, '')
+  console.log('RLS, API grants, private helpers and privileged search paths passed')
   sql(`
     insert into auth.users values ('${owner}', 'owner@example.invalid'), ('${other}', 'other@example.invalid');
     insert into careeros_private.owner_registry(user_id) values ('${owner}');
@@ -115,7 +133,7 @@ async function race(send) {
 
 // Only browser automation needs a TCP address. Bridge to the isolated
 // PostgREST socket on an OS-assigned loopback port for the duration of the run.
-async function browser(jwt) {
+async function browser(jwt, restoreArchive) {
   const bridge = createServer(client => {
     const server = connect(socketPath)
     client.on('error', () => server.destroy())
@@ -128,7 +146,8 @@ async function browser(jwt) {
     const { runBrowser } = await import('./browser.mjs')
     await runBrowser({
       url: 'http://127.0.0.1:' + bridge.address().port,
-      userId: owner, owner: jwt, other: token(other), outDir: dir + '/dist',
+      userId: restoreArchive ? other : owner, owner: jwt, other: token(restoreArchive ? owner : other),
+      outDir: dir + '/dist', restoreArchive,
     })
   } finally { bridge.close() }
 }
@@ -192,8 +211,20 @@ async function learningRaces(jwt) {
     p_id: randomUUID(), p_task: tasks.find(r => r.status === 200).data,
     p_topic: topic, p_objective: null, p_date: day, p_minutes: 20,
     p_assistance: 'independent', p_source: 'Exercise', p_outcome: 'Solved',
-    p_notes: null, p_evidence: null, p_complete: true,
+    p_notes: null, p_evidence: null, p_complete: true, p_task_revision: 1,
   }
+  const edit = await api('/rpc/save_study_task', jwt, {
+    p_id: session.p_task, p_expected_revision: 1, p_title: 'Different exercise', p_kind: 'practice',
+    p_scheduled_date: day, p_estimated_minutes: 30, p_status: 'scheduled', p_roadmap_topic_id: topic,
+  })
+  assert.equal(edit.status, 200)
+  const stale = await api('/rpc/log_study_session', jwt, session)
+  assert.equal(stale.data.code, '40001')
+  assert.equal(sql('select status from public.study_tasks'), 'scheduled')
+  assert.equal(sql('select count(*) from public.study_sessions'), '0')
+  assert.equal(sql('select count(*) from public.review_items'), '0')
+  session.p_task_revision = 2
+  console.log('Stale session could not complete an edited task or create time and review records')
   const sessions = await race(() => api('/rpc/log_study_session', jwt, session))
   for (const result of sessions) assert.deepEqual(result, { status: 200, data: session.p_id })
   assert.equal(sql('select sum(minutes) from public.study_sessions'), '20')
@@ -299,8 +330,26 @@ async function roundTrip() {
     assert.equal(preview.data.ready, true)
     assert.equal(preview.data.same_owner, false)
     assert.equal(sql('select count(*) from public.study_sessions'), '0')
-    const result = await restore(args)
-    assert.equal(result.data.restored, true, result.data.message)
+    // A competing writer must prevent replay without consuming authorization.
+    const writer = spawn('psql', psql, { env, stdio: ['pipe', 'pipe', 'inherit'] })
+    const done = once(writer, 'exit')
+    try {
+      writer.stdin.write('begin; lock public.study_notes in row exclusive mode; select 1;\n')
+      await once(writer.stdout, 'data')
+      const conflict = await restore(args)
+      assert.equal(conflict.data.code, '55P03')
+      assert.equal(sql("select consumed from careeros_private.backup_keys where purpose='recover'"), 'f')
+      assert.equal(sql('select count(*) from public.roadmaps'), '0')
+      console.log('Recovery rejected a concurrent writer without using the key or restoring rows')
+    } finally {
+      writer.stdin.end('rollback;\n')
+      await done
+    }
+    if (process.argv.includes('--browser')) await browser(jwt, backup)
+    else {
+      const result = await restore(args)
+      assert.equal(result.data.restored, true, result.data.message)
+    }
     assert.equal((await restore(args)).status, 403)
     const restored = JSON.parse((await api('/rpc/export_workspace', jwt, {})).data).payload
     assert.equal(restored.owner, other)

@@ -7,16 +7,16 @@ do $$ begin
   if exists (select from careeros_private.owner_registry) or exists (select from public.profiles)
     then raise exception 'Only run in an empty disposable database'; end if;
 end $$;
-select plan(40);
+select plan(43);
 
 insert into auth.users(id,email) values ('10000000-0000-4000-8000-000000000001','learning@example.invalid');
 insert into careeros_private.owner_registry(user_id) values ('10000000-0000-4000-8000-000000000001');
 insert into public.profiles(user_id,timezone) values ('10000000-0000-4000-8000-000000000001','UTC');
-create function public.test_log(n integer, mins integer default 20, finished boolean default true, obj text default 'A', d date default current_date-30)
+create function public.test_log(n integer, mins integer default 20, finished boolean default true, obj text default 'A', d date default current_date-30, expected integer default 1)
 returns uuid language sql security invoker set search_path='' as $$
   select public.log_study_session(('40000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,
     (select id from public.study_tasks),(select id from public.roadmap_topics where position=1),
-    (select objective_id from public.roadmap_objectives where title=obj),d,mins,'guided','Practice','Explained','Note','Link',finished)
+    (select objective_id from public.roadmap_objectives where title=obj),d,mins,'guided','Practice','Explained','Note','Link',finished,expected)
 $$;
 create function public.test_recall(n integer, rev integer, rating text, offset_days integer, manual date default null, reason text default null)
 returns uuid language sql security invoker set search_path='' as $$
@@ -48,6 +48,9 @@ select throws_ok($$select public.test_log(1,0)$$,'23514',null::text,'Reject inva
 select throws_ok($$select public.test_log(1,20,true,'B')$$,'22023',null::text,'Objective must belong to topic');
 select throws_ok($$select public.test_log(1,20,true,'A',current_date+1)$$,'22023',null::text,'Future sessions denied');
 select is((select status from public.study_tasks),'scheduled','No partial completion');
+select throws_ok($$select public.test_log(1,expected=>null)$$,'40001',null::text,'Linked sessions require a revision');
+select throws_ok($$select public.test_log(1,expected=>2)$$,'40001',null::text,'Reject a mismatched task revision');
+select is((select count(*) from public.study_sessions),0::bigint,'Revision conflicts leave no session');
 select lives_ok($$select public.test_log(1)$$,'Session and task saved');
 select lives_ok($$select public.test_log(1)$$,'Retry after task completion succeeds');
 select throws_ok($$select public.test_log(1,21)$$,'22023',null::text,'Retry payload cannot change');
@@ -72,7 +75,7 @@ select public.test_recall(6,5,'override',null,current_date+4,'Travel');
 select is((select due_date from public.review_items),current_date+4,'Manual date stored');
 select is((select count(*) from public.review_attempts),6::bigint,'All attempts and date changes retained once');
 select public.log_study_session(gen_random_uuid(),null,(select id from public.roadmap_topics where position=1),
-  null,current_date,10,'independent','Book','Practice',null,null,false);
+  null,current_date,10,'independent','Book','Practice',null,null,false,null);
 select is((select due_date from public.review_items),current_date+4,'Later session keeps single outstanding review');
 select public.append_study_note(gen_random_uuid(),(select id from public.roadmap_topics where position=1),null,null,'First draft');
 select public.append_study_note(gen_random_uuid(),(select id from public.roadmap_topics where position=1),null,(select id from public.study_notes),'Revised draft');

@@ -13,7 +13,8 @@ function SessionForm({ context, data, reload, task, topic }: Props & { task?: Ta
     const form = new FormData(event.currentTarget)
     const text = (name: string) => String(form.get(name) ?? '').trim() || null
     void save(event, {
-      p_task: task?.id ?? null, p_topic: topic?.id ?? null, p_objective: text('objective'),
+      p_task: task?.id ?? null, p_task_revision: task?.revision ?? null,
+      p_topic: topic?.id ?? null, p_objective: text('objective'),
       p_date: text('date'), p_minutes: Number(text('minutes')), p_assistance: text('assistance'),
       p_source: text('source'), p_outcome: text('outcome'), p_notes: text('notes'), p_evidence: text('evidence'),
       p_complete: form.has('complete'),

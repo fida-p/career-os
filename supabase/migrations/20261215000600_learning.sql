@@ -141,7 +141,8 @@ revoke all on function careeros_private.lock_learner(),careeros_private.keep_ses
 
 create function public.log_study_session(
   p_id uuid, p_task uuid, p_topic uuid, p_objective uuid, p_date date, p_minutes integer,
-  p_assistance text, p_source text, p_outcome text, p_notes text, p_evidence text, p_complete boolean
+  p_assistance text, p_source text, p_outcome text, p_notes text, p_evidence text, p_complete boolean,
+  p_task_revision integer
 ) returns uuid language plpgsql security definer set search_path = '' as $$
 declare
   uid uuid := auth.uid();
@@ -162,9 +163,15 @@ begin
   if today is null or p_date is null or p_date > today then
     raise exception 'Set timezone and supply a valid learning date' using errcode='22023';
   end if;
+  -- A committed retry above remains valid after completion advances the task.
+  -- A new session must still refer to the exact plan the learner reviewed.
+  if p_task is null and p_task_revision is not null then
+    raise exception 'Unexpected task revision' using errcode='22023';
+  end if;
   if p_task is not null then
     select * into task from public.study_tasks where user_id=uid and id=p_task for update;
-    if not found or task.status <> 'scheduled' or task.roadmap_topic_id is distinct from p_topic then
+    if not found or task.status <> 'scheduled' or task.revision is distinct from p_task_revision
+       or task.roadmap_topic_id is distinct from p_topic then
       raise exception 'Task changed or unavailable' using errcode='40001';
     end if;
   end if;
@@ -274,10 +281,10 @@ begin
   return p_id;
 end $$;
 
-revoke all on function public.log_study_session(uuid,uuid,uuid,uuid,date,integer,text,text,text,text,text,boolean),
+revoke all on function public.log_study_session(uuid,uuid,uuid,uuid,date,integer,text,text,text,text,text,boolean,integer),
   public.append_study_note(uuid,uuid,uuid,uuid,text), public.record_review(uuid,uuid,integer,text,date,text,date,text)
   from public,anon,authenticated,service_role;
-grant execute on function public.log_study_session(uuid,uuid,uuid,uuid,date,integer,text,text,text,text,text,boolean),
+grant execute on function public.log_study_session(uuid,uuid,uuid,uuid,date,integer,text,text,text,text,text,boolean,integer),
   public.append_study_note(uuid,uuid,uuid,uuid,text), public.record_review(uuid,uuid,integer,text,date,text,date,text)
   to authenticated;
 

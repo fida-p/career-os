@@ -47,7 +47,7 @@ select lives_ok($$select pg_temp.schedule(1)$$,'Schedule eligible lesson');
 select throws_ok($$select pg_temp.schedule(1)$$,'23505',null::text,'Duplicate open schedule refused');
 select throws_ok($$insert into course_completions default values$$,'42501',null::text,'No direct completion');
 select throws_ok($$update course_activities set title='Rewrite'$$,'42501',null::text,'Published activity cannot be rewritten');
-select log_study_session(gen_random_uuid(),id,null,null,current_date,20,'guided','Source','Worked',null,null,true)
+select log_study_session(gen_random_uuid(),id,null,null,current_date,20,'guided','Source','Worked',null,null,true,revision)
  from study_tasks;
 select is((select count(*) from course_completions),1::bigint,'Completion linked to session');
 select is((select status from study_tasks),'completed','Task closed');

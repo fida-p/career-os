@@ -61,7 +61,7 @@ begin
     insert into public.course_subscriptions(provider_id,title,cost,currency) values (provider,'Sample',10.50,'INR');
     insert into public.course_opportunities(provider_id,title,url) values (provider,'Sample','https://example.invalid/');
     perform public.save_study_task(task,0,'Lesson','course',current_date,30,'scheduled',p_activity_id=>activity);
-    perform public.log_study_session(lesson,task,null,null,current_date,20,'guided','Sample','Applied','Notes','Evidence',true);
+    perform public.log_study_session(lesson,task,null,null,current_date,20,'guided','Sample','Applied','Notes','Evidence',true,1);
     perform public.append_study_note(gen_random_uuid(),null,lesson,null,'Correction');
     perform public.record_review(gen_random_uuid(),(select id from public.review_items),0,'strong',current_date,null,null,null);
     file := public.export_workspace();

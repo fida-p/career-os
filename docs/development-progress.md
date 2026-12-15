@@ -60,17 +60,38 @@ The accelerated instruction authorized local implementation of all eight milesto
 7. **Backup.** Settings exports and validates signed versioned JSON, including private import receipts. [Recovery](recovery.md) requires a separately escrowed source key, an authorized empty target and explicit confirmation. The archive is readable plain text with a 16 MiB limit. Protect it independently and save external files separately.
 8. **Deployment preparation.** README, public build variable template, static response headers, frontend CI workflow and release and recovery instructions are included. Auth stays locked without the intended Supabase configuration.
 
-### Local verification
+### Initial local verification before PR #1
 
 - Node 24 with the lockfile passed lint, strict TypeScript, all 23 Node tests and the production build.
 - PostgreSQL 17.12 passed all 385 pgTAP assertions across suites 001–009, including all 249 baseline checks. PostgREST 16.8 exercised real RLS and RPC authorization, invalid and expired tokens, concurrent import replay and stale appends, competing activations and capacity reservations, and idempotent sessions and reviews. An expected stale activation returns SQLSTATE 40001.
-- A synthetic graph of 500 topics, 1,000 objectives and 2,000 prerequisites published in 1.76 seconds in the final database run. The additive planner setting is scoped to the publication guard. See [local tests](local-db-tests.md) for the baseline timeout and limitations.
+- A synthetic graph of 500 topics, 1,000 objectives and 2,000 prerequisites published in 1.76 seconds in that database run. The additive planner setting is scoped to the publication guard. See [local tests](local-db-tests.md) for the baseline timeout and limitations.
 - Chromium exercised the production bundle with response headers, simulated Auth and real PostgREST. Coverage included owner denial, keyboard import, response loss and reload, version comparison, activation, capacity, blocked tasks, note persistence, time totals, review, course completion, subscription and expiry states, and backup validation. Selected screens passed automated axe and overflow checks at mobile or desktop width. One warm local Today navigation took 119 ms.
 - A second isolated database with a different owner UUID and signing key accepted the signed recovery. All re-exported rows matched after ownership transfer. Tampering and repeat application were rejected. These checks used synthetic data only.
 
-### Publication checks
+### Initial publication checks
 
 The full working diff matched the locally tested review patch byte for byte before the documentation update. The patch applied cleanly to the baseline and reproduced all 98 files. The 88 requirement IDs, titles, priorities and releases matched the baseline. The publication review found no credentials, personal records, database dumps or unrelated files in the proposed changes. The blank configuration example is included in the deployment guide to keep environment files out of Git. No application, migration or test code changed after local verification.
+
+### PR #1 release audit
+
+**Production recommendation remains NO-GO pending the release checks below.** The review started at `a603214` on [PR #1](https://github.com/fida-p/career-os/pull/1). No hosted database, production Auth or deployment was accessed. Use the [Windows PowerShell procedure](windows-deployment.md) only with the approvals it describes.
+
+| Migration suffix | Review outcome |
+|---|---|
+| 000350 | The planner setting affects only the existing publication guard. Immutable curriculum checks remain in force. |
+| 000400 | Owner and profile lock, published version check, expected status and primary, unique active index and append-only status events verified. |
+| 000500 | Owner-scoped profile lock, dated limits, prerequisite override, task revisions, final-state protection and task history verified. The original direct owner capacity grants still exist. |
+| 000600 | Fixed stale session completion. Learn now sends the task revision and the RPC checks it under lock before a new write. A previously committed identical submission can still replay. Only this pending migration changed. Rebuild any disposable database that ran the earlier draft. |
+| 000700 | Course edits use owner RLS and column grants. Version and activity creation use the authenticated RPC. Session-linked completions and version mappings retain history. |
+| 000750 | Today uses invoker privileges and a single owner-scoped read. |
+| 000800 | Export uses one snapshot. Restore checks the signature, target, locks, owner remapping and single-use recovery authorization. Trigger changes roll back on failure. Blank Settings forms now close as restore begins to prevent overwriting the recovered profile. |
+
+A synthetic invalid key was embedded by the original Vite build even though the runtime rejected it. Vite now rejects malformed public configuration before bundling. A repeat build with a synthetic private marker produced no bundle and did not echo the marker. Source review and credential-pattern checks found no production credentials, personal records, environment files or database dumps in the proposed files. The public project URL and publishable key are intentionally browser-visible. Never supply a private key to Vite.
+
+- Node 24 passed a clean install, lint, strict TypeScript, 24 Node tests and the production build. The npm audit reported zero known vulnerabilities at review time.
+- PostgreSQL 17.12 passed 388 pgTAP assertions. With broad simulated API defaults, checks covered RLS on 34 tables, private helper restrictions, API grants and fixed search paths. The 11 public RPCs include nine security definers and two invokers. Privileged writes check owner access directly or through the locked learner helper. No client writes are granted to history, receipts or keys.
+- Supabase CLI 2.84.2 ran the four baseline migrations on isolated local PostgreSQL. A dry run listed exactly seven pending files. Applying them preserved all 26 synthetic rows in 17 existing tables and the original import replayed. All 11 history entries matched. PowerShell 7.5.4 on Linux parsed and simulated the Windows command blocks with mocked external actions. Native Windows and real project linking remain unverified.
+- PostgREST and Chromium passed with synthetic Auth. Coverage includes stale task conflicts without partial writes, duplicate submissions, a blocked restore retaining its key, browser confirmation, restored profile reload under a different owner UUID and comparison of all re-exported rows. Tests used disposable databases only. Real signup restrictions, token refresh, lost-password recovery, cross-device behavior, hosted timeouts and API schema exposure require separate verification.
 
 ### Resume and release checks
 
