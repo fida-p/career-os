@@ -1,0 +1,7 @@
+.capacity-form { border-top: 1px solid var(--border); padding-top: 16px; }
+.capacity-days { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px 12px; }
+.capacity-days > div { display: grid; gap: 4px; min-width: 0; }
+.capacity-history { display: grid; gap: 4px; margin: 8px 0; font-size: 13px; }
+.capacity-history > div { display: flex; gap: 12px; justify-content: space-between; }
+.capacity-history dd { margin: 0; }
+.capacity-form .settings-checkbox input { width: 18px; min-height: 18px; flex: none; }

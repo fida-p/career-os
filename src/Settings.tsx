@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { loadSettings, saveGoal, saveProfile, type Profile, type Goal, type GoalKind, type GoalStatus } from './profileData'
 import './Settings.css'
+import { CapacitySettings } from './Capacity'
 
 type Context = { client: SupabaseClient; userId: string }
 type Loaded = Awaited<ReturnType<typeof loadSettings>>
@@ -9,7 +10,7 @@ const kinds: GoalKind[] = ['learning', 'career']
 const statuses: GoalStatus[] = ['active', 'paused', 'completed', 'archived']
 const label = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
-function ProfileForm({ client, userId, profile }: Context & { profile: Profile }) {
+function ProfileForm({ client, userId, profile, onTimezoneSaved }: Context & { profile: Profile; onTimezoneSaved: (zone: string | null) => void }) {
   const [name, setName] = useState(profile.display_name ?? '')
   const [timezone, setTimezone] = useState(profile.timezone ?? '')
   const [stage, setStage] = useState(profile.career_stage ?? '')
@@ -27,6 +28,7 @@ function ProfileForm({ client, userId, profile }: Context & { profile: Profile }
     try {
       const saved = await saveProfile(client, userId, { display_name: name.trim() || null, timezone: zone || null, career_stage: stage.trim() || null })
       setName(saved.display_name ?? ''); setTimezone(saved.timezone ?? ''); setStage(saved.career_stage ?? '')
+      onTimezoneSaved(saved.timezone)
       setFeedback({ error: false, text: 'Profile saved.' })
     } catch { setFeedback({ error: true, text: 'Profile could not be saved. Check your connection and values, then retry.' }) }
     finally { setBusy(false) }
@@ -103,6 +105,7 @@ function Goals({ client, userId, initial }: Context & { initial: Goal[] }) {
 }
 
 export default function Settings({ client, userId }: Context) {
+  const [savedZone, setSavedZone] = useState<string | null | undefined>(undefined)
   const [attempt, setAttempt] = useState(0)
   const [data, setData] = useState<{ attempt: number; value: Loaded | null } | null>(null)
   useEffect(() => {
@@ -116,6 +119,6 @@ export default function Settings({ client, userId }: Context) {
   const current = data?.attempt === attempt ? data : null
   return <main id="settings" tabIndex={-1} className="content settings-content">
     <header className="page-heading"><div><h1>Settings</h1><p>Set up your personal learning workspace.</p></div></header>
-    {!current ? <p role="status">Loading your settings…</p> : !current.value ? <section className="settings-panel"><p role="alert">Could not load your settings. Check your connection and retry.</p><button className="button" onClick={() => setAttempt(n => n + 1)}>Retry</button></section> : <div className="settings-grid"><ProfileForm client={client} userId={userId} profile={current.value.profile}/><Goals client={client} userId={userId} initial={current.value.goals}/><section className="settings-panel"><h2>Study availability</h2><p className="muted">Weekly capacity and daily availability will be added in the next implementation step. No study budget is assumed.</p></section></div>}
+    {!current ? <p role="status">Loading your settings…</p> : !current.value ? <section className="settings-panel"><p role="alert">Could not load your settings. Check your connection and retry.</p><button className="button" onClick={() => setAttempt(n => n + 1)}>Retry</button></section> : <div className="settings-grid"><ProfileForm client={client} userId={userId} profile={current.value.profile} onTimezoneSaved={setSavedZone}/><Goals client={client} userId={userId} initial={current.value.goals}/><CapacitySettings key={savedZone === undefined ? current.value.profile.timezone ?? "" : savedZone ?? ""} client={client} userId={userId}/></div>}
   </main>
 }

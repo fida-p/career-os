@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import './App.css'
 import AuthGate from './AuthGate'
 import Settings from './Settings'
+import { TodayCapacity } from './Capacity'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 type Page = 'today' | 'settings'
@@ -88,20 +89,20 @@ function EmptyState({ title, children }: { title: string; children: ReactNode })
   return <div className="empty-state"><h3>{title}</h3><p>{children}</p></div>
 }
 
-function StudyCapacity() {
-  return <Section id="capacity-heading" title="Study capacity" className="panel capacity" meta="Today"><div className="capacity-value">—</div><p className="muted capacity-note">Availability not configured</p><dl className="metrics"><div><dt>Available</dt><dd>Not set</dd></div><div><dt>Planned</dt><dd>Not recorded</dd></div><div><dt>Actual</dt><dd>Not recorded</dd></div><div><dt>Unallocated</dt><dd>—</dd></div></dl><p className="panel-note">Availability setup is coming in the next step.</p></Section>
+function StudyCapacity({ client, userId }: { client: SupabaseClient; userId: string }) {
+  return <Section id="capacity-heading" title="Study capacity" className="panel capacity" meta="Today"><TodayCapacity client={client} userId={userId}/></Section>
 }
 
-function Today() {
+function Today({ client, userId }: { client: SupabaseClient; userId: string }) {
   const date = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })
   return <main id="today" tabIndex={-1} className="content">
-    <header className="page-heading"><div><h1>Today</h1><p>{date}</p></div><button className="button" type="button" disabled title="Task creation is not implemented"><Icon name="plus"/> Add task</button></header>
+    <header className="page-heading"><div><h1>Today</h1><p>Device date: {date}</p></div><button className="button" type="button" disabled title="Task creation is not implemented"><Icon name="plus"/> Add task</button></header>
     <section className="next-action" aria-labelledby="next-heading"><div><div className="eyebrow"><Icon name="target"/> Up next</div><h2 id="next-heading">Your learning profile</h2><p>Manage your profile and goals. Roadmap planning will be added next.</p></div><a href="#settings" className="button primary" style={{ textDecoration: 'none' }}>Open settings <Icon name="arrow"/></a></section>
     <div className="dashboard">
       <Section id="plan-heading" title="Today's plan" className="plan"><EmptyState title="No tasks scheduled">Tasks will appear here when the planner is connected.</EmptyState></Section>
       <Section id="revisions-heading" title="Due revisions" className="revisions"><EmptyState title="No revision records">Scheduled reviews will appear after learning sessions can be recorded.</EmptyState></Section>
       <Section id="course-heading" title="Continue learning" className="panel continue"><div className="course-empty"><span className="course-icon"><Icon name="learn"/></span><div><h3>No active course</h3><p>Courses and learning activities will appear when the learning hub is connected.</p></div></div></Section>
-      <StudyCapacity/>
+      <StudyCapacity client={client} userId={userId}/>
       <Section id="deadlines-heading" title="Upcoming deadlines" className="deadlines"><EmptyState title="No deadlines recorded">Academic and learning commitments will appear here.</EmptyState></Section>
     </div>
     <footer className="development-note">Interface foundation · Learning records are not connected yet. Learning records are not cached locally; this browser retains the sign-in session and appearance preference.</footer>
@@ -116,7 +117,7 @@ function Workspace({ theme, setTheme, signOut, client, userId }: { theme: Theme;
     window.addEventListener('hashchange', update)
     return () => window.removeEventListener('hashchange', update)
   }, [])
-  return <div className="app-shell"><a className="skip-link" href={`#${page}`}>Skip to content</a><Sidebar page={page}/><div className="workspace"><header className="topbar"><div className="mobile-brand"><Brand/></div><div className="breadcrumb"><span>Workspace</span><span aria-hidden="true">/</span><span>{page === 'settings' ? 'Settings' : 'Today'}</span></div><div className="workspace-controls"><ThemeControl theme={theme} setTheme={setTheme}/><button type="button" className="button" onClick={signOut}>Sign out</button></div></header>{page === 'settings' ? <Settings client={client} userId={userId}/> : <Today/>}</div><Navigation page={page} mobile/></div>
+  return <div className="app-shell"><a className="skip-link" href={`#${page}`}>Skip to content</a><Sidebar page={page}/><div className="workspace"><header className="topbar"><div className="mobile-brand"><Brand/></div><div className="breadcrumb"><span>Workspace</span><span aria-hidden="true">/</span><span>{page === 'settings' ? 'Settings' : 'Today'}</span></div><div className="workspace-controls"><ThemeControl theme={theme} setTheme={setTheme}/><button type="button" className="button" onClick={signOut}>Sign out</button></div></header>{page === 'settings' ? <Settings client={client} userId={userId}/> : <Today client={client} userId={userId}/>}</div><Navigation page={page} mobile/></div>
 }
 
 function App() {
