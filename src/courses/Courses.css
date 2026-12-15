@@ -1,0 +1,9 @@
+.course-hub { display: grid; gap: 16px; max-width: 840px; overflow-wrap: anywhere; }
+.course-hub .button { text-decoration: none; }
+.course-hub .settings-form label:not(.settings-checkbox) { display: grid; gap: 5px; min-width: 0; }
+.course-hub .settings-form :is(input,select,textarea) { font-weight: normal; }
+.course-hub .settings-checkbox input { min-height: 18px; flex: none; }
+.course-hub summary { cursor: pointer; padding-block: 10px; }
+.course-hub .objective { margin-left: 24px; font-weight: 400; }
+.course-row { display: grid; gap: 8px; border-top: 1px solid var(--border); padding-top: 16px; font-size: 14px; }
+.course-hub .settings-panel, .course-hub form, .course-row { grid-template-columns: minmax(0,1fr); }

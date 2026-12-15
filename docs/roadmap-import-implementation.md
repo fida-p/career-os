@@ -1,6 +1,8 @@
 # Task 011B-2/3 — Atomic roadmap import and test suite
 
-Status: implementation and pgTAP test draft. No SQL execution or hosted deployment by this installer. Do not merge/deploy until isolated CI passes and owner approves. The import UI is still absent.
+> Historical task snapshot. See [development progress](development-progress.md) for subsequent implementation, verification and deployment status.
+
+Original status: implementation and pgTAP test draft. No SQL execution or hosted deployment by this installer. Do not merge/deploy until isolated CI passes and owner approves. The import UI is still absent.
 
 ## Database operation
 

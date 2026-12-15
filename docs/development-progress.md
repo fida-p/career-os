@@ -37,27 +37,45 @@
   - Cline checkpoint refs excluded from publication.
   - No force push used.
 
-## Current
+## Reconciled baseline
 
-- Task 005: User workflows, information architecture and course management extension — documentation repaired; validation and commit pending.
-  - Added course extension and information architecture; tracker contains 76 FR and 12 NFR, all Not Started / Not Verified.
-  - Retained original 54 requirements and approved manual-first learning workflow.
+The checkout matched origin/main at `7bd4b843898e2611116a02c604729ee0422019d2`. Task 005 documents are present. The app already includes the responsive authenticated shell, owner profile, goals, timezone, effective-dated capacity and settings. Roadmap foundation and import RPC are implemented through 011B. Earlier draft notices in the database and roadmap design notes describe those individual tasks.
 
-## Pending
+The owner reports deployment of 20261214000100 and 20261215000100 through 20261215000300 and 249 passing assertions in [CI run 49567861707](https://github.com/fida-p/career-os/actions/runs/49567861707/job/152624942752). No production access was used to check that report. Local PostgreSQL with synthetic Auth fixtures reproduced 249 passing checks.
 
-- Task 006: UI/UX wireframes — pending Task 005 review.
+## Current checkpoint
 
-## Outstanding PRD Decisions Requiring Owner Approval (from PRD §11.3)
+**CareerOS v0.1 review candidate, 15 December 2026.** The owner authorized committing and publishing `test/careeros-v01` for pull request review against `main`. Merge and production deployment remain outside that authorization. The four baseline migrations are unchanged. The seven additive migrations from `20261215000350` through `20261215000800` have run only on disposable databases. See [deployment](deployment.md) for exact order and prerequisites.
 
-- Release numbering; one primary roadmap at launch; structured JSON import/export; sitemap grouping; deterministic interval-gap policy and post-day-90 review; initial adjusted time distribution; provisional performance/accessibility targets; use of one serverless backend only when required; Editorial Minimal visual direction.
-- Open for Phase 1/2: final visual tokens and screen density; exact import schema and canonical topic mapping rules; task duration/granularity and ranking weights; assessment rubrics and independent-evidence thresholds by subject; exact recovery and retention-demotion rules; provider/model choice and verified free-tier caps; reminder channel; restore scope for external files; how many concurrent active roadmaps are genuinely useful.
+The accelerated instruction authorized local implementation of all eight milestones. The import review and 011C checks preceded 011D. The [tracker](requirements-tracker.md) preserves all 88 IDs, priorities and releases. Local evidence covers 19 requirements, 18 are partial and 51 remain in the backlog. This is a review checkpoint ahead of release acceptance.
 
-## Verified Implementation Status
+### Implemented workflows and decisions
 
-- React 19 + TypeScript + Vite + ESLint scaffold initialized.
-- Dev server, ESLint, and production build previously executed successfully.
-- Zero CareerOS application features implemented; no dashboard UI, no business logic, no persistence.
+1. **Roadmaps (011C and 011D).** Plan → Roadmaps reads the library and published versions. Paste or load a v1 document, preview the hierarchy, validate keys, links, mappings and cycles, inspect new and reused identities and compare criteria. Confirm import explicitly. The RPC serializes writes and checks the private receipt before the latest-version check. Retry an uncertain result with the identical document and request ID. Draft JSON is held in memory, so keep a private copy before reloading. Generate a new ID only for a new import. Activation is separate. Confirming a new primary pauses the previous one atomically. Pause, completion, archive and restore to paused retain snapshots and event history.
+2. **Daily and weekly planning.** Plan uses local dates in the profile timezone and Monday–Sunday weeks. Each day has a budget and the lowest applicable weekly limit constrains a week with capacity changes. Edit, schedule, defer, cancel or complete tasks with revision checks. Prerequisites use completed tasks or explicitly mapped activity completions for the relevant roadmap membership. A reasoned override is available. Scheduling alone grants no credit.
+3. **Study and progress.** Learn records actual minutes, resource links, draft notes, evidence, corrections and explicit outcomes. The database preserves previous entries and protects against duplicate session submissions. Task and activity completion carry no competency award.
+4. **Revision.** Review keeps one next due date per version-specific topic membership and records attempts, reflections and reasoned overrides. The interval sequence in days is 1, 2, 4, 7, 16, 30, 30, 90. Partial recall halves the interval with a one-day minimum. Failed recall moves back one step and schedules tomorrow. Prior learning stays with its original version.
+5. **Courses.** Learn → Courses supports manual providers, catalogs, version-pinned enrollments, activities, explicit curriculum mapping, scheduling, progress from required activities, subscriptions and dated opportunities. Provider credentials and external synchronization are outside this workflow.
+6. **Today.** The owner-scoped database snapshot drives planned and actual minutes, the next action, tasks, reviews, course status, recent study and deadlines. No sample data is seeded.
+7. **Backup.** Settings exports and validates signed versioned JSON, including private import receipts. [Recovery](recovery.md) requires a separately escrowed source key, an authorized empty target and explicit confirmation. The archive is readable plain text with a 16 MiB limit. Protect it independently and save external files separately.
+8. **Deployment preparation.** README, public build variable template, static response headers, frontend CI workflow and release and recovery instructions are included. Auth stays locked without the intended Supabase configuration.
 
-## Next Planned Task
+### Local verification
 
-- Task 006: UI/UX wireframes (after Task 005 validation and approval).
+- Node 24 with the lockfile passed lint, strict TypeScript, all 23 Node tests and the production build.
+- PostgreSQL 17.12 passed all 385 pgTAP assertions across suites 001–009, including all 249 baseline checks. PostgREST 16.8 exercised real RLS and RPC authorization, invalid and expired tokens, concurrent import replay and stale appends, competing activations and capacity reservations, and idempotent sessions and reviews. An expected stale activation returns SQLSTATE 40001.
+- A synthetic graph of 500 topics, 1,000 objectives and 2,000 prerequisites published in 1.76 seconds in the final database run. The additive planner setting is scoped to the publication guard. See [local tests](local-db-tests.md) for the baseline timeout and limitations.
+- Chromium exercised the production bundle with response headers, simulated Auth and real PostgREST. Coverage included owner denial, keyboard import, response loss and reload, version comparison, activation, capacity, blocked tasks, note persistence, time totals, review, course completion, subscription and expiry states, and backup validation. Selected screens passed automated axe and overflow checks at mobile or desktop width. One warm local Today navigation took 119 ms.
+- A second isolated database with a different owner UUID and signing key accepted the signed recovery. All re-exported rows matched after ownership transfer. Tampering and repeat application were rejected. These checks used synthetic data only.
+
+### Publication checks
+
+The full working diff matched the locally tested review patch byte for byte before the documentation update. The patch applied cleanly to the baseline and reproduced all 98 files. The 88 requirement IDs, titles, priorities and releases matched the baseline. The publication review found no credentials, personal records, database dumps or unrelated files in the proposed changes. The blank configuration example is included in the deployment guide to keep environment files out of Git. No application, migration or test code changed after local verification.
+
+### Resume and release checks
+
+1. Check out `test/careeros-v01` and inspect `git status -sb`, `git diff 7bd4b84...HEAD` and `git diff --check 7bd4b84...HEAD`.
+2. Use Node 24 and run `npm ci`, `npm run lint`, `npm run typecheck`, `npm test` and `npm run build`. For Linux or WSL follow [local database setup](local-db-tests.md), then run `npm run test:db` and `npm run test:browser` separately. Each test provisions its own cluster. No existing server is needed.
+3. Review the new SQL, especially privileged recovery functions, grants, exposure and RLS. Check the pull request for the Database Security Tests and Frontend checks results for this commit. Local results above are independent of GitHub Actions. Verify real Auth, disabled signup, recovery, refresh, isolation between accounts, and cross-device persistence on a dedicated disposable Supabase project. Never run synthetic tests against the personal database.
+4. Verify WCAG 2.2 AA manually, cold performance on target hardware, gateway size limits, timezone boundaries, free-tier capacity, secure key escrow and a recovery rehearsal. Review remaining partial scope, including effective profile history, milestones, separate skills, practice resources and commitments. Preserve history and defer destructive operations. Keep later adaptive learning, assessments, analytics, career, credentials and mentor work in the tracker.
+5. Obtain separate owner approval before further significant changes, merging, production access, migrations, deployment or any cost. Follow the [release checklist](deployment.md) for backup, rollback and configuration.

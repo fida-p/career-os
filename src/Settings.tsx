@@ -1,3 +1,4 @@
+import Backup from './backup/Backup'
 import { useEffect, useState, type FormEvent } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { loadSettings, saveGoal, saveProfile, type Profile, type Goal, type GoalKind, type GoalStatus } from './profileData'
@@ -44,7 +45,7 @@ function ProfileForm({ client, userId, profile, onTimezoneSaved }: Context & { p
         <input id="profile-stage" maxLength={120} placeholder="e.g. Student, early-career professional" value={stage} onChange={e => setStage(e.target.value)}/>
         <label htmlFor="profile-zone">Timezone <span className="muted">(optional)</span></label>
         <div className="settings-inline"><input id="profile-zone" placeholder="Asia/Kolkata" value={timezone} onChange={e => setTimezone(e.target.value)}/><button type="button" className="button" onClick={() => setTimezone(Intl.DateTimeFormat().resolvedOptions().timeZone)}>Use device timezone</button></div>
-        <p className="muted">This preference will be used for scheduling when the planner is connected.</p>
+        <p className="muted">Today, the planner and reviews use this timezone.</p>
         <div className="settings-actions"><button className="button primary" type="submit">{busy ? 'Saving…' : 'Save profile'}</button></div>
       </fieldset>
       {feedback && <p className={feedback.error ? 'auth-error' : 'settings-success'} role={feedback.error ? 'alert' : 'status'}>{feedback.text}</p>}
@@ -119,6 +120,8 @@ export default function Settings({ client, userId }: Context) {
   const current = data?.attempt === attempt ? data : null
   return <main id="settings" tabIndex={-1} className="content settings-content">
     <header className="page-heading"><div><h1>Settings</h1><p>Set up your personal learning workspace.</p></div></header>
-    {!current ? <p role="status">Loading your settings…</p> : !current.value ? <section className="settings-panel"><p role="alert">Could not load your settings. Check your connection and retry.</p><button className="button" onClick={() => setAttempt(n => n + 1)}>Retry</button></section> : <div className="settings-grid"><ProfileForm client={client} userId={userId} profile={current.value.profile} onTimezoneSaved={setSavedZone}/><Goals client={client} userId={userId} initial={current.value.goals}/><CapacitySettings key={savedZone === undefined ? current.value.profile.timezone ?? "" : savedZone ?? ""} client={client} userId={userId}/></div>}
+    {!current ? <p role="status">Loading your settings…</p> : !current.value ? <section className="settings-panel"><p role="alert">Could not load your settings. Check your connection and retry.</p><button className="button" onClick={() => setAttempt(n => n + 1)}>Retry</button></section> : <div className="settings-grid"><ProfileForm client={client} userId={userId} profile={current.value.profile} onTimezoneSaved={setSavedZone}/><Goals client={client} userId={userId} initial={current.value.goals}/><CapacitySettings key={savedZone === undefined ? current.value.profile.timezone ?? "" : savedZone ?? ""} client={client} userId={userId}/>
+      <section className="settings-panel"><h2>Learning expenses</h2><a href="#learn/courses/subscriptions">Manage subscriptions</a></section>
+      <Backup client={client} userId={userId}/></div>}
   </main>
 }

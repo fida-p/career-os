@@ -1,0 +1,13 @@
+.learning { display: grid; grid-template-columns: minmax(0,1fr); gap: 18px; max-width: 880px; overflow-wrap: anywhere; }
+.learning summary { cursor: pointer; color: var(--accent); padding-block: 10px; font-weight: 600; }
+.learning .learning-entry { border-top: 1px solid var(--border); padding-block: 8px; display: grid; gap: 6px; }
+.learning details.learning-entry { display: block; }
+.learning .learning-text { white-space: pre-wrap; font-size: 14px; }
+.learning .learning-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%,200px),1fr)); }
+.learning .settings-form label { display: grid; gap: 6px; min-width: 0; }
+.learning .settings-form .settings-checkbox { display: flex; }
+.learning .settings-checkbox input { width: 18px; min-height: 18px; }
+.learning .settings-form fieldset { grid-template-columns: minmax(0,1fr); }
+.learning [role='alert'] { border-inline-start: 3px solid var(--accent); padding-inline-start: 10px; }
+.learning .goals-list li { flex-wrap: wrap; }
+.learning .learning-link { display: block; padding-block: 10px; }
