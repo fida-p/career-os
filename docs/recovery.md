@@ -1,5 +1,15 @@
 # Backup and recovery
 
+## Before upgrading the four-migration installation
+
+Use [the private Windows preparation step](windows-deployment.md) after approval to back up the application. Stop writes and keep the backup on a trusted device outside Git. Retain the generated passphrase separately in a password manager. Never upload an archive, CLI logs or a screenshot of the terminal to a ticket or chat.
+
+The encrypted `.careeros.enc` file is a logical snapshot of the 17 CareerOS tables, including owner registration and import receipts, with the four reviewed schema files and versions. It excludes Auth account data, sessions, provider configuration, files in Storage, unrelated schemas, grants added outside these migrations and external evidence. Maintain the original Auth identity and secure account recovery. This format is separate from the post-upgrade signed archive described below.
+
+- One read-only statement checks visibility and migration history, then returns PostgreSQL JSON text and a SHA-256 digest to the local process. The script checks the digest, exact table set and owner consistency. It stores the original text to preserve numeric precision. It never prints records. Keep tracing, terminal recording and debugging off.
+- The writer uses scrypt, a random salt and AES-256-GCM with a fresh nonce. It creates a new file exclusively and reopens it for authenticated decryption and a content comparison. Treat any failure, size limit, missing passphrase or unverified file as a stop. The CLI output buffer is limited to 64 MiB and hosted limits can be lower. A changed source needs a new snapshot.
+- Recovery is an administrator operation on an isolated, empty PostgreSQL installation. Keep logging off. Use `openSnapshot` from `scripts/baseline-backup.mjs` with the file bytes and the separately held passphrase in memory. Check the included schema against `reviewedSchema()` before use. Provision the matching Auth UUID in isolation and load the four reviewed migrations. Pass the original `rows[0].payload` as text to PostgreSQL, preserving precision. Follow the table order and transactional import in `tests/baseline.test.mjs`. The rehearsal suspends user triggers only on the disposable target and retains foreign key checks. Verify every table against the decrypted snapshot before considering a switch. Do not redirect test runners to live data. A file readback verifies integrity, while a full restore of that particular file needs a separate private environment.
+
 ## Before using personal data
 
 The version 1 archive contains all application tables plus import receipts. It includes profile preferences, timestamps, identifiers, links, published snapshots, original import payloads, drafts, evidence text, corrections and history. The archive is **plain text** authenticated with HMAC-SHA256. Anyone with a copy can read it. Keep it encrypted at rest outside the repository. Save external evidence files separately. The exporter excludes Auth accounts and sessions, the owner registry, signing keys and browser-only settings such as theme. It cannot redact secrets entered into notes, URLs or other free text.

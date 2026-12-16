@@ -2,9 +2,41 @@
 
 **Hold production until separately approved.** This procedure assumes a standard Supabase project URL, one existing owner, and exactly four recorded migrations. Use the approved PR head SHA. Run the blocks in order in the same fresh Windows PowerShell session. Stop on any error or mismatch. Never paste tokens or database passwords into commands, chat or Git.
 
-## Automated preflight before any migration
+## Private preparation in one run
 
-From a clean checkout of the reviewed branch with the dependencies below installed, put only the public project settings shown in [deployment](deployment.md) in the ignored `.env.local`. With read access approved, run this once in Windows PowerShell.
+On a trusted Windows PC, stop application writes and close any terminal recording or debugging. Use the reviewed commit with Node 24 and the lockfile dependencies already installed. From the repository root in a regular interactive PowerShell terminal run the following once.
+
+```powershell
+npm.cmd run release:prepare
+```
+
+This includes the checks below, pins all 11 migration file contents to the reviewed Git blobs, builds the static site, and creates the [encrypted pre-upgrade application backup](recovery.md). On 64-bit Windows it can use a temporary copy of Supabase CLI 2.84.2 from the official release, verified by SHA-256. Use the official CLI login if needed. If the public key is missing, enter the existing project's **publishable** key from Supabase → Project Settings → API Keys at the hidden prompt. Never enter a secret key or owner password. At the two backup prompts use the same new random passphrase of at least 20 characters saved in your password manager.
+
+Require messages confirming Auth and API restrictions, the seven-file dry run, the scoped build and encrypted snapshot readback. Verify the new file is in `%LOCALAPPDATA%\CareerOS\Backups` outside the checkout. Keep the passphrase separate and the encrypted file private. Preserve the previous frontend. Stop here for approval. This step never publishes or applies migrations. If data changes, take a fresh backup before rollout.
+
+### If the reviewed checkout is unavailable
+
+This alternative creates a separate release folder and leaves existing workspaces alone. Use the full approved PR head SHA. Git, Node 24 and npm must be available.
+
+```powershell
+& {
+    $ErrorActionPreference = 'Stop'
+    $Head = (Read-Host 'Reviewed PR head SHA').Trim()
+    if ($Head -cnotmatch '^[0-9a-f]{40}$' -or (node --version) -notmatch '^v24\.') { throw 'Check SHA and Node 24' }
+    $Path = Join-Path $env:LOCALAPPDATA ("CareerOS\release-" + [guid]::NewGuid())
+    git clone --depth 1 --branch test/careeros-v01 https://github.com/fida-p/career-os.git $Path
+    if ($LASTEXITCODE -ne 0 -or (git -C $Path rev-parse HEAD) -cne $Head) { throw 'Check reviewed commit' }
+    Set-Location -LiteralPath $Path
+    npm.cmd ci
+    if ($LASTEXITCODE -ne 0) { throw 'Install failed' }
+    npm.cmd run release:prepare
+    if ($LASTEXITCODE -ne 0) { throw 'Preparation incomplete' }
+}
+```
+
+## Metadata-only preflight without backup
+
+Use this alternative if access is limited to configuration checks. From a clean checkout of the reviewed branch with the dependencies below installed, put only the public project settings shown in [deployment](deployment.md) in the ignored `.env.local`. With read access approved, run this once in Windows PowerShell.
 
 ```powershell
 npm.cmd run release:check
