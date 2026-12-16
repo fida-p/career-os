@@ -112,3 +112,32 @@ test('restore encrypted snapshot into a second disposable cluster with foreign k
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+// Use a disposable Debian/Ubuntu cluster only. Pass no database or account environment.
+test('SQL preflight accepts the four-file baseline and detects drift', {
+  skip: !existsSync('/usr/bin/pg_virtualenv') && 'requires pg_virtualenv',
+}, () => {
+  const query = readFileSync('scripts/preflight.sql', 'utf8')
+  const input = [
+    "create database careeros_test template template0 encoding 'UTF8' lc_collate 'C' lc_ctype 'C';",
+    '\\connect careeros_test',
+    'create role anon; create role authenticated; create role service_role bypassrls;',
+    'create schema extensions; create schema auth; create table auth.users(id uuid primary key);',
+    'create function auth.uid() returns uuid language sql as $$ select null::uuid $$;',
+    'create schema supabase_migrations; create table supabase_migrations.schema_migrations(version text);',
+    ...schema.map(({ sql }) => sql),
+    query,
+    ...schema.map(({ file: f }) =>
+      "insert into supabase_migrations.schema_migrations values ('" + f.slice(0, 14) + "');"),
+    query,
+    'insert into auth.users values (gen_random_uuid());',
+    'insert into careeros_private.owner_registry(user_id) select id from auth.users;',
+    query,
+    'grant select on public.profiles to anon;',
+    query,
+  ].join('\n')
+  const output = cluster(input)
+  assert.deepEqual(output.split('\n').filter(s => /^(check_|careeros_)/.test(s)), [
+    'check_history', 'check_owner', 'careeros_baseline_ok', 'check_tables_and_grants',
+  ])
+})
