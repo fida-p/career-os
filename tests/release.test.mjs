@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
+import { preparedConfig, verifySite } from '../scripts/ship.mjs'
 import { buildPages, publicConfig, scopeHeaders } from '../scripts/pages.mjs'
 import { checkHosted, checkPlan, selectProject } from '../scripts/preflight.mjs'
 
@@ -29,6 +30,15 @@ test('Pages emits a configured static build with a single scoped connection poli
   try {
     Object.assign(process.env, env)
     await buildPages(dir)
+    assert.deepEqual(preparedConfig(dir, id), env)
+    assert.throws(() => preparedConfig(dir, 'anotherproject'))
+    const site = 'https://site.invalid'
+    const serve = async url => new Response(readFileSync(join(dir, url.slice(site.length + 1) || 'index.html')), {
+      headers: { 'Content-Security-Policy': "connect-src 'self' " + origin, 'X-Frame-Options': 'DENY',
+        'Referrer-Policy': 'no-referrer' },
+    })
+    await verifySite(site, dir, origin, serve)
+    await assert.rejects(verifySite(site, dir, origin, async () => new Response('wrong site')))
     const headers = read(join(dir, '_headers'))
     assert.ok(headers.includes("connect-src 'self' " + origin))
     assert.ok(!headers.includes('*.supabase.co'))

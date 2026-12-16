@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { openSnapshot, reviewedSchema, seal, snapshotQuery, tables } from '../scripts/baseline-backup.mjs'
+import { encryptKey, decryptKey, fingerprint } from '../scripts/ship.mjs'
 
 const schema = reviewedSchema()
 const password = randomBytes(32).toString('hex')
@@ -140,4 +141,37 @@ test('SQL preflight accepts the four-file baseline and detects drift', {
   assert.deepEqual(output.split('\n').filter(s => /^(check_|careeros_)/.test(s)), [
     'check_history', 'check_owner', 'careeros_baseline_ok', 'check_tables_and_grants',
   ])
+})
+
+test('signing key escrow rejects a different password and corrupted ciphertext', () => {
+  const secret = randomBytes(32).toString('hex')
+  const sealed = encryptKey(secret, password)
+  assert.equal(decryptKey(sealed, password), secret)
+  assert.throws(() => decryptKey(sealed, 'invalid'))
+  sealed[30] ^= 1
+  assert.throws(() => decryptKey(sealed, password))
+})
+
+test('production postflight checks all versions, historical digest and RPC grants locally', {
+  skip: !existsSync('/usr/bin/pg_virtualenv') && 'requires pg_virtualenv',
+}, () => {
+  const verify = readFileSync('scripts/postflight.sql', 'utf8')
+  const files = readdirSync('supabase/migrations').filter(f => f.endsWith('.sql')).sort().slice(4)
+  assert.ok(!fingerprint().includes('select payload,'))
+  const output = cluster([
+    setup(schema),
+    'insert into careeros_private.owner_registry(user_id) values (auth.uid());',
+    "insert into public.profiles(user_id,timezone) values (auth.uid(),'UTC');",
+    fingerprint(),
+    ...files.flatMap(file => [readFileSync(join('supabase/migrations', file), 'utf8'),
+      "insert into supabase_migrations.schema_migrations values ('" + file.slice(0, 14) + "');"]),
+    fingerprint(),
+    verify,
+    'grant execute on function public.export_workspace() to anon;',
+    verify,
+  ].join('\n'))
+  const lines = output.split('\n').filter(line => /^(?:[a-f0-9]{64}|t|f)$/.test(line))
+  assert.equal(lines.length, 4)
+  assert.equal(lines[0], lines[1])
+  assert.deepEqual(lines.slice(2), ['t', 'f'])
 })

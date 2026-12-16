@@ -1,0 +1,223 @@
+// One-time operator tool. No changes on import or without the explicit release argument.
+import { execFileSync } from 'node:child_process'
+import { randomBytes, createCipheriv, createDecipheriv, scryptSync } from 'node:crypto'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
+import { setTimeout as wait } from 'node:timers/promises'
+import { pathToFileURL } from 'node:url'
+import { reviewedSchema, hiddenPrompt, openSnapshot, snapshotQuery } from './baseline-backup.mjs'
+import { checkHosted, checkPlan, executable, runCli, selectProject } from './preflight.mjs'
+import { buildPages, publicConfig } from './pages.mjs'
+
+const approved = 'db98cd87095df4490b683b4e7dfa44f16bf40640'
+const read = file => readFileSync(file, 'utf8')
+function requireSafe(ok) {
+  if (!ok) throw Error('Release gate failed.')
+}
+
+function keyFor(password, salt) {
+  return scryptSync(password, salt, 32, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 })
+}
+
+export function encryptKey(secret, password) {
+  requireSafe(/^[a-f0-9]{64}$/.test(secret) && password.length >= 20)
+  const salt = randomBytes(16)
+  const nonce = randomBytes(12)
+  const cipher = createCipheriv('aes-256-gcm', keyFor(password, salt), nonce)
+  cipher.setAAD(Buffer.from('CareerOS signing key v1'))
+  return Buffer.concat([salt, nonce, cipher.update(Buffer.from(secret, 'hex')), cipher.final(), cipher.getAuthTag()])
+}
+
+// Administrator recovery only. Never log the return value.
+export function decryptKey(bytes, password) {
+  requireSafe(bytes.length === 76)
+  const cipher = createDecipheriv('aes-256-gcm', keyFor(password, bytes.subarray(0, 16)), bytes.subarray(16, 28))
+  cipher.setAAD(Buffer.from('CareerOS signing key v1'))
+  cipher.setAuthTag(bytes.subarray(-16))
+  return Buffer.concat([cipher.update(bytes.subarray(28, -16)), cipher.final()]).toString('hex')
+}
+
+// Repeat the exact backup serialization, returning only its digest. Check history separately.
+export function fingerprint() {
+  const sql = snapshotQuery().split('\n').filter(line =>
+    !line.includes('supabase_migrations.schema_migrations') && !line.startsWith('= array[')).join('\n')
+  return sql.replace('select payload, encode', 'select encode')
+}
+
+export function preparedConfig(folder, ref) {
+  const origin = 'https://' + ref + '.supabase.co'
+  requireSafe(read(join(folder, '_headers')).includes("connect-src 'self' " + origin))
+  const assets = join(folder, 'assets')
+  const keys = new Set()
+  for (const file of readdirSync(assets).filter(f => f.endsWith('.js'))) {
+    const js = read(join(assets, file))
+    if (js.includes(origin)) for (const k of js.match(/sb_publishable_[A-Za-z0-9_-]+/g) ?? []) keys.add(k)
+  }
+  requireSafe(keys.size === 1)
+  const env = { VITE_SUPABASE_URL: origin, VITE_SUPABASE_PUBLISHABLE_KEY: [...keys][0] }
+  publicConfig(env)
+  return env
+}
+
+function shell(file, args, cwd, interactive = false, env = process.env) {
+  return execFileSync(file, args, { cwd, env, encoding: 'utf8', stdio: interactive ? 'inherit' : 'pipe' })
+}
+
+function cloudflare(dir) {
+  const name = 'career-os-' + randomBytes(5).toString('hex')
+  const npm = join(dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js')
+  const env = { ...process.env, WRANGLER_SEND_METRICS: 'false', NO_COLOR: '1' }
+  for (const k of Object.keys(env)) {
+    if (/^(SUPABASE_|VITE_|PGPASSWORD|CLOUDFLARE_API_|CF_API_)/i.test(k)) delete env[k]
+  }
+  const node = (args, interactive) => shell(process.execPath, args, dir, interactive, env)
+  node([npm, 'install', '--prefix', dir, '--ignore-scripts', '--no-fund', '--no-audit', 'wrangler@4.173.1'])
+  const wrangler = (args, interactive = false) =>
+    node([join(dir, 'node_modules/wrangler/bin/wrangler.js'), ...args], interactive)
+  const account = () => JSON.parse(wrangler(['whoami', '--json']))
+  let user
+  try { user = account() } catch {
+    wrangler(['login', '--use-keyring', '--scopes', 'account:read', 'user:read', 'pages:write'], true)
+    user = account()
+  }
+  const accounts = user.accounts?.filter(a => !env.CLOUDFLARE_ACCOUNT_ID || a.id === env.CLOUDFLARE_ACCOUNT_ID)
+  requireSafe(user.loggedIn && accounts?.length === 1 && /^[a-f0-9]{32}$/.test(accounts[0].id))
+  env.CLOUDFLARE_ACCOUNT_ID = accounts[0].id
+  const projects = () => JSON.parse(wrangler(['pages', 'project', 'list', '--json']))
+  requireSafe(!projects().some(p => p['Project Name'] === name))
+  return folder => {
+    // Always create a fresh Direct Upload target. Never replace an existing site.
+    wrangler(['pages', 'project', 'create', name, '--production-branch', 'production'])
+    wrangler(['pages', 'deploy', folder, '--project-name', name, '--branch', 'production', '--commit-hash', approved])
+    const project = projects().find(p => p['Project Name'] === name)
+    const host = project?.['Project Domains']?.split(', ').find(x => /^career-os-[a-f0-9]{10}(-[a-z0-9]+)?\.pages\.dev$/.test(x))
+    requireSafe(project?.['Git Provider'] === 'No' && host?.startsWith(name))
+    return 'https://' + host
+  }
+}
+
+export async function verifySite(site, folder, origin, get = fetch) {
+  const files = ['index.html', ...readdirSync(join(folder, 'assets')).map(x => 'assets/' + x)]
+  for (const file of files) {
+    const path = file === 'index.html' ? '/' : '/' + file
+    const result = await get(site + path, { redirect: 'error', signal: AbortSignal.timeout(20000) })
+    requireSafe(result.status === 200)
+    requireSafe(Buffer.from(await result.arrayBuffer()).equals(readFileSync(join(folder, file))))
+    const csp = result.headers.get('content-security-policy') ?? ''
+    requireSafe(csp.split(';').some(s => s.trim() === "connect-src 'self' " + origin))
+    requireSafe(result.headers.get('x-frame-options') === 'DENY' && result.headers.get('referrer-policy') === 'no-referrer')
+  }
+}
+
+let stage = 'release checkout'
+async function release() {
+  requireSafe(process.platform === 'win32' && process.versions.node.startsWith('24.'))
+  const git = (...args) => shell('git', args, process.cwd()).trim()
+  requireSafe(!git('status', '--porcelain', '--untracked-files=all'))
+  git('diff', '--exit-code', approved, 'HEAD', '--', 'src', 'public', 'supabase', 'index.html',
+    'vite.config.ts', 'package.json', 'package-lock.json', 'scripts/pages.mjs',
+    'scripts/preflight.sql', 'scripts/baseline-backup.mjs')
+  const schema = reviewedSchema()
+  const dir = mkdtempSync(join(tmpdir(), 'careeros-rollout-'))
+  try {
+    stage = 'Supabase CLI and project selection'
+    const binary = await executable(dir)
+    const cli = (...args) => runCli(binary, dir, args)
+    requireSafe(cli('--version').stdout.trim() === '2.84.2')
+    const list = () => cli('projects', 'list', '--agent=no', '-o', 'json').stdout
+    let raw
+    try { raw = list() } catch {
+      runCli(binary, dir, ['login'], true)
+      raw = list()
+    }
+    const ref = selectProject(JSON.parse(raw))
+    stage = 'prepared project, Auth and private API restrictions'
+    const config = preparedConfig('dist', ref)
+    await checkHosted(config)
+    Object.assign(process.env, config)
+    const folder = join(dir, 'site')
+    stage = 'static release build'
+    await buildPages(folder)
+    stage = 'Supabase link'
+    cli('init')
+    const files = join(dir, 'supabase/migrations')
+    cpSync('supabase/migrations', files, { recursive: true })
+    runCli(binary, dir, ['link', '--project-ref', ref], true)
+    const checkTarget = () => {
+      requireSafe(read(join(dir, 'supabase/.temp/project-ref')).trim() === ref)
+      reviewedSchema(files)
+    }
+    checkTarget()
+    const query = sql => {
+      const x = JSON.parse(cli('db', 'query', '--linked', '--agent=no', '-o', 'json', sql).stdout)
+      requireSafe(Array.isArray(x) && x.length === 1)
+      return x[0]
+    }
+    stage = 'backup authentication and source comparison'
+    const root = join(process.env.LOCALAPPDATA, 'CareerOS')
+    const backups = join(root, 'Backups')
+    const latest = readdirSync(backups).filter(n => /^baseline-\d+\.careeros\.enc$/.test(n)).sort().at(-1)
+    requireSafe(latest)
+    const password = await hiddenPrompt('Existing baseline backup passphrase')
+    const archive = openSnapshot(readFileSync(join(backups, latest)), password)
+    requireSafe(JSON.stringify(archive.schema) === JSON.stringify(schema))
+    const digest = archive.rows[0].digest
+    requireSafe(query(fingerprint()).digest === digest)
+    stage = 'independent signing key protection'
+    const escrow = join(root, 'KeyEscrow')
+    mkdirSync(escrow, { recursive: true })
+    const keyPassword = await hiddenPrompt('New random escrow passphrase, saved separately, at least 20 characters')
+    requireSafe(keyPassword !== password && keyPassword.length >= 20 && !/^(sb_|sbp_|eyJ)/.test(keyPassword))
+    requireSafe(keyPassword === await hiddenPrompt('Re-enter new escrow passphrase'))
+    const trial = randomBytes(32).toString('hex')
+    requireSafe(decryptKey(encryptKey(trial, keyPassword), keyPassword) === trial)
+    stage = 'Cloudflare account and Pages access'
+    const cf = mkdtempSync(join(dir, 'pages-'))
+    const publish = cloudflare(cf)
+    stage = 'last preflight and exact dry run'
+    checkTarget()
+    requireSafe(query(read('scripts/preflight.sql')).result === 'careeros_baseline_ok')
+    const plan = cli('db', 'push', '--linked', '--dry-run')
+    checkPlan(plan.stdout + '\n' + plan.stderr)
+    requireSafe(query(fingerprint()).digest === digest)
+    await checkHosted(config)
+    checkTarget()
+    console.log('Backup matches. Applying the seven reviewed migrations.')
+    stage = 'database deployment (inspect history before any retry)'
+    cli('db', 'push', '--linked', '--yes')
+    stage = 'postflight (do not rerun the migration command)'
+    requireSafe(query(read('scripts/postflight.sql')).verified === true)
+    requireSafe(query(fingerprint()).digest === digest)
+    console.log('All 11 versions, RLS, RPC grants, owner and historical data verified.')
+    stage = 'signing key escrow'
+    const secret = query("select encode(secret,'hex') as material from careeros_private.backup_keys where purpose='sign'").material
+    const location = join(escrow, 'signing-' + Date.now() + '.careeros.enc')
+    writeFileSync(location, encryptKey(secret, keyPassword), { flag: 'wx', mode: 0o600, flush: true })
+    requireSafe(decryptKey(readFileSync(location), keyPassword) === secret)
+    console.log('Encrypted signing key verified in CareerOS/KeyEscrow.')
+    stage = 'Pages Direct Upload'
+    const site = publish(folder)
+    console.log('Published site ' + site)
+    stage = 'hosted bytes, security headers and Auth'
+    await wait(5000)
+    await verifySite(site, folder, config.VITE_SUPABASE_URL)
+    await checkHosted(config)
+    console.log('Hosting verified. Use this exact HTTPS origin for Auth Site URL and allowed redirects.')
+    console.log('https://supabase.com/dashboard/project/' + ref + '/auth/url-configuration')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
+  if (process.argv.length !== 3 || process.argv[2] !== '--deploy-v01') {
+    console.error('No release requested.')
+    process.exitCode = 1
+  } else {
+    try { await release() } catch {
+      console.error('Stopped at ' + stage + '. Do not retry until reviewed. Share only this stage.')
+      process.exitCode = 1
+    }
+  }
+}

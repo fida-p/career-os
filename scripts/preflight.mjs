@@ -50,7 +50,7 @@ export async function checkHosted(env, get = fetch) {
 }
 
 // Official release checksums from github.com/supabase/cli/releases/tag/v2.84.2.
-async function executable(dir) {
+export async function executable(dir) {
   const installed = spawnSync('supabase', ['--version'], { cwd: dir, encoding: 'utf8' })
   if (installed.status === 0 && installed.stdout.trim() === '2.84.2') return 'supabase'
   if (process.platform !== 'win32') throw Error('Use the reviewed Supabase CLI 2.84.2.')
@@ -75,7 +75,7 @@ async function executable(dir) {
   return join(toolDir, 'supabase.exe')
 }
 
-function runCli(binary, cwd, args, interactive = false) {
+export function runCli(binary, cwd, args, interactive = false) {
   const r = spawnSync(binary, args, {
     cwd, encoding: 'utf8', shell: false, maxBuffer: 64 * 1024 * 1024,
     stdio: interactive ? 'inherit' : 'pipe',
