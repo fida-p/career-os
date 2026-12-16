@@ -1,21 +1,13 @@
 // Read-only preflight. No migration apply, account creation, owner password or deploy.
 import { spawnSync } from 'node:child_process'
-import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { cpSync, writeFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { loadEnv } from 'vite'
 import { buildPages, publicConfig } from './pages.mjs'
-
-const pending = [
-  '20261215000350_import_performance.sql',
-  '20261215000400_roadmap_lifecycle.sql',
-  '20261215000500_planner.sql',
-  '20261215000600_learning.sql',
-  '20261215000700_courses.sql',
-  '20261215000750_today.sql',
-  '20261215000800_backup.sql',
-]
+import { backup, hiddenPrompt, pending, reviewedSchema } from './baseline-backup.mjs'
 
 export function checkPlan(output) {
   const files = output.match(/[a-zA-Z0-9_.-]+\.sql/g) ?? []
@@ -42,7 +34,8 @@ export async function checkHosted(env, get = fetch) {
   if (!auth.ok) throw Error('Check the publishable key and Auth endpoint.')
   const settings = await auth.json()
   if (settings.disable_signup !== true || settings.external?.anonymous_users !== false ||
-      settings.external?.email !== true || Object.entries(settings.external).some(
+      settings.external?.email !== true || settings.saml_enabled === true ||
+      settings.passkeys_enabled === true || Object.entries(settings.external).some(
         ([provider, active]) => provider !== 'email' && active === true,
       )) throw Error('Verify closed signup, disabled anonymous login and email-only sign-in.')
   const profiles = '/rest/v1/profiles?select=user_id&limit=0'
@@ -56,9 +49,36 @@ export async function checkHosted(env, get = fetch) {
   }
 }
 
-function cli(cwd, args, interactive = false) {
-  const r = spawnSync('supabase', args, {
-    cwd, encoding: 'utf8', shell: false, stdio: interactive ? 'inherit' : 'pipe',
+// Official release checksums from github.com/supabase/cli/releases/tag/v2.84.2.
+async function executable(dir) {
+  const installed = spawnSync('supabase', ['--version'], { cwd: dir, encoding: 'utf8' })
+  if (installed.status === 0 && installed.stdout.trim() === '2.84.2') return 'supabase'
+  if (process.platform !== 'win32') throw Error('Use the reviewed Supabase CLI 2.84.2.')
+  const platform = {
+    x64: ['amd64', '617b37d756d3a6457ac63f60372ce85a816112350f97ebda711fddb4002b346c'],
+    arm64: ['arm64', '4e74271ce888f354e5a96ee92b96d5c9b7af7479c337ed8b5d58389bc503fbb2'],
+  }[process.arch]
+  if (!platform) throw Error('Unsupported Windows architecture.')
+  console.log('Fetching temporary Supabase CLI 2.84.2 from the official release.')
+  const url = 'https://github.com/supabase/cli/releases/download/v2.84.2/supabase_windows_' +
+    platform[0] + '.tar.gz'
+  const response = await fetch(url, { signal: AbortSignal.timeout(120000) })
+  if (!response.ok) throw Error('Could not download the official Supabase CLI.')
+  const bytes = Buffer.from(await response.arrayBuffer())
+  if (createHash('sha256').update(bytes).digest('hex') !== platform[1]) throw Error('CLI digest mismatch.')
+  const toolDir = mkdtempSync(join(dir, 'tools-'))
+  writeFileSync(join(toolDir, 'cli.tar.gz'), bytes, { flag: 'wx' })
+  const tar = join(process.env.SystemRoot, 'System32', 'tar.exe')
+  if (spawnSync(tar, ['-xzf', 'cli.tar.gz'], { cwd: toolDir }).status !== 0) {
+    throw Error('Windows tar could not extract Supabase CLI.')
+  }
+  return join(toolDir, 'supabase.exe')
+}
+
+function runCli(binary, cwd, args, interactive = false) {
+  const r = spawnSync(binary, args, {
+    cwd, encoding: 'utf8', shell: false, maxBuffer: 64 * 1024 * 1024,
+    stdio: interactive ? 'inherit' : 'pipe',
   })
   if (r.error || r.status !== 0) {
     throw Error('Supabase CLI failed at ' + args[0] + '. Check CLI installation and account access.')
@@ -67,8 +87,12 @@ function cli(cwd, args, interactive = false) {
 }
 
 async function prepare() {
+  const includeBackup = process.argv.includes('--backup')
+  const schema = reviewedSchema()
   const dir = mkdtempSync(join(tmpdir(), 'careeros-preflight-'))
   try {
+    const binary = await executable(dir)
+    const cli = (cwd, args, interactive) => runCli(binary, cwd, args, interactive)
     if (cli(dir, ['--version']).stdout.trim() !== '2.84.2') throw Error('Use the reviewed Supabase CLI 2.84.2.')
     const list = () => cli(dir, ['projects', 'list', '--agent=no', '-o', 'json']).stdout
     let raw
@@ -81,6 +105,9 @@ async function prepare() {
     const config = loadEnv('production', process.cwd(), 'VITE_SUPABASE_')
     if (config.VITE_SUPABASE_URL && config.VITE_SUPABASE_URL !== origin) {
       throw Error('Existing public URL differs from career-os. Check the local environment.')
+    }
+    if (!config.VITE_SUPABASE_PUBLISHABLE_KEY && includeBackup) {
+      config.VITE_SUPABASE_PUBLISHABLE_KEY = (await hiddenPrompt('Project public sb_publishable_ key')).trim()
     }
     const env = { VITE_SUPABASE_URL: origin, VITE_SUPABASE_PUBLISHABLE_KEY: config.VITE_SUPABASE_PUBLISHABLE_KEY }
     await checkHosted(env)
@@ -102,6 +129,9 @@ async function prepare() {
     console.log('Baseline and seven-file dry run verified. No migrations applied.')
     Object.assign(process.env, env)
     await buildPages()
+    if (includeBackup) {
+      await backup(sql => cli(dir, ['db', 'query', '--linked', '--agent=no', '-o', 'json', sql]).stdout, schema)
+    }
     console.log('Prepared dist locally. Verify independent backup and approvals before deployment.')
   } finally {
     rmSync(dir, { force: true, recursive: true })

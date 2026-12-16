@@ -76,7 +76,7 @@ function responses(settings = closed, anon = 401, privateStatus = 406) {
 
 test('hosted checks fail closed on signup, anonymous login or unexpected Data API access', async () => {
   await checkHosted(env, responses())
-  for (const settings of [{}, { ...closed, disable_signup: false },
+  for (const settings of [{}, { ...closed, saml_enabled: true }, { ...closed, passkeys_enabled: true }, { ...closed, disable_signup: false },
     { ...closed, external: { email: true, anonymous_users: true } }]) {
     await assert.rejects(checkHosted(env, responses(settings)), /signup/)
   }

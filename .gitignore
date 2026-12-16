@@ -50,3 +50,5 @@ backups/
 *.bak
 *.backup
 *.sql.dump
+*.careeros.enc
+supabase/.temp/

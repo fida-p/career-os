@@ -1,0 +1,114 @@
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import test from 'node:test'
+import { openSnapshot, reviewedSchema, seal, snapshotQuery, tables } from '../scripts/baseline-backup.mjs'
+
+const schema = reviewedSchema()
+const password = randomBytes(32).toString('hex')
+const owner = randomUUID()
+
+test('pins baseline and pending file contents, including Windows line endings', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'careeros-files-'))
+  try {
+    for (const file of readdirSync('supabase/migrations').filter(f => f.endsWith('.sql'))) {
+      const sql = readFileSync(join('supabase/migrations', file), 'utf8')
+      writeFileSync(join(dir, file), sql.replace(/\r?\n/g, '\r\n'))
+    }
+    assert.deepEqual(reviewedSchema(dir), schema)
+    writeFileSync(join(dir, '20261215000800_backup.sql'), 'changed')
+    assert.throws(() => reviewedSchema(dir), /contents/)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('rejects tampering, wrong passwords, missing tables, invalid hashes and mixed owners', () => {
+  const data = Object.fromEntries(tables.map(t => [t, []]))
+  data[tables[0]].push({ user_id: owner })
+  const rows = () => {
+    const payload = JSON.stringify(data)
+    return [{ payload, digest: createHash('sha256').update(payload).digest('hex') }]
+  }
+  const bytes = seal(rows(), schema, password)
+  assert.ok(!bytes.includes(owner))
+  assert.throws(() => openSnapshot(bytes, 'wrong'))
+  bytes[bytes.length - 1] ^= 1
+  assert.throws(() => openSnapshot(bytes, password))
+  assert.throws(() => seal([{ ...rows()[0], digest: '' }], schema, password), /checksum/)
+  data[tables[1]].push({ user_id: randomUUID() })
+  assert.throws(() => seal(rows(), schema, password), /ownership/)
+  delete data[tables[1]]
+  assert.throws(() => seal(rows(), schema, password), /ownership/)
+})
+
+function cluster(input) {
+  return execFileSync('/usr/bin/pg_virtualenv', ['psql', '-XqAt', '-v', 'ON_ERROR_STOP=1'], {
+    input, encoding: 'utf8', env: { PATH: '/usr/bin:/bin', HOME: process.env.HOME, LC_ALL: 'C.UTF-8' },
+  })
+}
+
+function setup(files) {
+  return [
+    "create database baseline template template0 encoding 'UTF8' lc_collate 'C' lc_ctype 'C';",
+    '\\connect baseline',
+    'create role anon; create role authenticated; create role service_role bypassrls;',
+    'create schema extensions; create schema auth; create table auth.users(id uuid primary key);',
+    "insert into auth.users values ('" + owner + "');",
+    "create function auth.uid() returns uuid language sql stable as $$ select '" + owner + "'::uuid $$;",
+    'create schema supabase_migrations; create table supabase_migrations.schema_migrations(version text);',
+    ...files.flatMap(({ file, sql }) => [sql,
+      "insert into supabase_migrations.schema_migrations values ('" + file.slice(0, 14) + "');"]),
+  ].join('\n')
+}
+
+const snapshot = 'select row_to_json(s) from (' + snapshotQuery().slice(0, -1) + ') s;'
+function capture(input) {
+  const result = cluster(input + '\n' + snapshot)
+  return [JSON.parse(result.split('\n').find(line => line.startsWith('{"payload"')))]
+}
+
+test('restore encrypted snapshot into a second disposable cluster with foreign keys enforced', {
+  skip: !existsSync('/usr/bin/pg_virtualenv') && 'requires pg_virtualenv',
+}, () => {
+  const example = readFileSync('examples/roadmap-import-v1.example.json').toString('base64')
+  const source = capture([
+    setup(schema),
+    'insert into careeros_private.owner_registry(user_id) values (auth.uid());',
+    "insert into public.profiles(user_id,preferences) values (auth.uid(),'{\"precise\":9007199254740993}');",
+    "select public.import_roadmap(convert_from(decode('" + example + "','base64'),'UTF8')::jsonb);",
+  ].join('\n'))
+  const dir = mkdtempSync(join(tmpdir(), 'careeros-encrypted-'))
+  try {
+    const path = join(dir, 'test.careeros.enc')
+    writeFileSync(path, seal(source, schema, password))
+    const { rows, schema: savedSchema } = openSnapshot(readFileSync(path), password)
+    assert.deepEqual(savedSchema, schema)
+    const encoded = Buffer.from(rows[0].payload).toString('base64')
+    // Only generated fixtures ever enter these disposable clusters. No external connection.
+    const restored = capture([
+      setup(savedSchema),
+      'begin;',
+      "create temp table snapshot as select convert_from(decode('" + encoded + "','base64'),'UTF8')::json as doc;",
+      ...tables.flatMap(t => [
+        'alter table ' + t + ' disable trigger user;',
+        'insert into ' + t + ' select r.* from snapshot, lateral json_populate_recordset(null::' +
+          t + ", doc->'" + t + "') r;",
+        'alter table ' + t + ' enable trigger user;',
+      ]),
+      'commit;',
+    ].join('\n'))
+    assert.ok(restored[0].payload.includes('9007199254740993'))
+    const decoded = JSON.parse(restored[0].payload)
+    assert.equal(decoded['careeros_private.roadmap_import_receipts'].length, 1)
+    for (const t of tables) {
+      const sorted = values => values.map(row => JSON.stringify(row)).sort()
+      assert.deepEqual(sorted(decoded[t]), sorted(JSON.parse(source[0].payload)[t]))
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
