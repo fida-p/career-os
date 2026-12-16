@@ -90,6 +90,8 @@ test('SQL preflight accepts the four-file baseline and detects drift', {
 }, () => {
   const query = read('scripts/preflight.sql')
   const input = [
+    "create database careeros_test template template0 encoding 'UTF8' lc_collate 'C' lc_ctype 'C';",
+    '\\connect careeros_test',
     'create role anon; create role authenticated; create role service_role bypassrls;',
     'create schema extensions; create schema auth; create table auth.users(id uuid primary key);',
     'create function auth.uid() returns uuid language sql as $$ select null::uuid $$;',
@@ -106,7 +108,7 @@ test('SQL preflight accepts the four-file baseline and detects drift', {
     query,
   ].join('\n')
   const output = execFileSync('/usr/bin/pg_virtualenv', ['psql', '-XqAt', '-v', 'ON_ERROR_STOP=1'], {
-    input, encoding: 'utf8', env: { PATH: '/usr/bin:/bin', HOME: process.env.HOME },
+    input, encoding: 'utf8', env: { PATH: '/usr/bin:/bin', HOME: process.env.HOME, LC_ALL: 'C.UTF-8' },
   })
   assert.deepEqual(output.split('\n').filter(s => /^(check_|careeros_)/.test(s)), [
     'check_history', 'check_owner', 'careeros_baseline_ok', 'check_tables_and_grants',
