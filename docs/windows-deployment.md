@@ -2,6 +2,8 @@
 
 **Hold production until separately approved.** This procedure assumes a standard Supabase project URL, one existing owner, and exactly four recorded migrations. Use the approved PR head SHA. Run the blocks in order in the same fresh Windows PowerShell session. Stop on any error or mismatch. Never paste tokens or database passwords into commands, chat or Git.
 
+**Prepared laptop with a new baseline backup needed?** Follow [Finish CareerOS v0.1 on Windows](finish-v01.md) instead of the alternatives below. That single production procedure includes the backup and release. Do not run a second rollout.
+
 ## Authorized rollout after successful preparation
 
 Use the original Windows release directory with its prepared `dist`, dependencies and encrypted backup. Stop application writes. Check out the tested operator commit with the same approved application and migration files. In an interactive PowerShell terminal run `node .\scripts\ship.mjs --deploy-v01` **once**. This is a production operation. Do not run the manual application steps below afterwards.
@@ -37,7 +39,7 @@ This alternative creates a separate release folder and leaves existing workspace
     $Head = (Read-Host 'Reviewed PR head SHA').Trim()
     if ($Head -cnotmatch '^[0-9a-f]{40}$' -or (node --version) -notmatch '^v24\.') { throw 'Check SHA and Node 24' }
     $Path = Join-Path $env:LOCALAPPDATA ("CareerOS\release-" + [guid]::NewGuid())
-    git clone --depth 1 --branch test/careeros-v01 https://github.com/fida-p/career-os.git $Path
+    git clone --single-branch --branch test/careeros-v01 https://github.com/fida-p/career-os.git $Path
     if ($LASTEXITCODE -ne 0 -or (git -C $Path rev-parse HEAD) -cne $Head) { throw 'Check reviewed commit' }
     Set-Location -LiteralPath $Path
     npm.cmd ci
