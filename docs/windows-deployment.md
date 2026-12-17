@@ -2,6 +2,15 @@
 
 **Hold production until separately approved.** This procedure assumes a standard Supabase project URL, one existing owner, and exactly four recorded migrations. Use the approved PR head SHA. Run the blocks in order in the same fresh Windows PowerShell session. Stop on any error or mismatch. Never paste tokens or database passwords into commands, chat or Git.
 
+## Authorized rollout after successful preparation
+
+Use the original Windows release directory with its prepared `dist`, dependencies and encrypted backup. Stop application writes. Check out the tested operator commit with the same approved application and migration files. In an interactive PowerShell terminal run `node .\scripts\ship.mjs --deploy-v01` **once**. This is a production operation. Do not run the manual application steps below afterwards.
+
+- Enter the existing backup passphrase locally, then a **different** random passphrase of at least 20 characters twice for the new signing key. Secure the new passphrase independently in your password manager. Sign in to your intended Cloudflare Free account through the official browser flow if asked. The tool needs one unambiguous account. It uses a temporary pinned Wrangler installation and creates a new static Direct Upload project with a random `career-os-` suffix. No paid option or Worker is requested.
+- A matching backup, reviewed files, live metadata, closed Auth, private API exclusion, exact dry run and successful local encrypted file check are required before the database push. The postflight checks migration versions, ownership, RLS, RPC permissions and the baseline data digest before the frontend switch. The key goes to `%LOCALAPPDATA%\CareerOS\KeyEscrow` and must pass authenticated readback. Store an additional private encrypted copy separately from signed exports. Authorized recovery administrators can use `decryptKey` from `scripts/ship.mjs` in memory only. Never print the result.
+- After the script confirms hosting, open the displayed Supabase Auth URL Configuration link. Set Site URL to the exact printed HTTPS Pages origin and allow only the approved exact redirect URL. Do not add a wildcard or remove unrelated entries without review. Save and complete the private owner checks in section 4. The script does not modify Auth settings.
+- On a stop, share only the stage and any already published public URL. Do not rerun. A migration may already be committed or a site may already exist. Check history, escrow and the actual hosting state first. Never send CLI logs, keys, credentials or archives.
+
 ## Private preparation in one run
 
 On a trusted Windows PC, stop application writes and close any terminal recording or debugging. Use the reviewed commit with Node 24 and the lockfile dependencies already installed. From the repository root in a regular interactive PowerShell terminal run the following once.

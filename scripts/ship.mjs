@@ -87,9 +87,10 @@ function cloudflare(dir) {
   const projects = () => JSON.parse(wrangler(['pages', 'project', 'list', '--json']))
   requireSafe(!projects().some(p => p['Project Name'] === name))
   return folder => {
-    // Always create a fresh Direct Upload target. Never replace an existing site.
-    wrangler(['pages', 'project', 'create', name, '--production-branch', 'production'])
-    wrangler(['pages', 'deploy', folder, '--project-name', name, '--branch', 'production', '--commit-hash', approved])
+    // Wrangler 4.173.1 uses --force here to select Pages instead of Workers delegation.
+    // Creation must succeed before upload. Never reuse an existing site.
+    wrangler(['pages', 'project', 'create', name, '--production-branch', 'production', '--force'])
+    wrangler(['pages', 'deploy', folder, '--project-name', name, '--branch', 'production', '--commit-hash', approved, '--force'])
     const project = projects().find(p => p['Project Name'] === name)
     const host = project?.['Project Domains']?.split(', ').find(x => /^career-os-[a-f0-9]{10}(-[a-z0-9]+)?\.pages\.dev$/.test(x))
     requireSafe(project?.['Git Provider'] === 'No' && host?.startsWith(name))
@@ -171,7 +172,10 @@ async function release() {
     requireSafe(keyPassword !== password && keyPassword.length >= 20 && !/^(sb_|sbp_|eyJ)/.test(keyPassword))
     requireSafe(keyPassword === await hiddenPrompt('Re-enter new escrow passphrase'))
     const trial = randomBytes(32).toString('hex')
-    requireSafe(decryptKey(encryptKey(trial, keyPassword), keyPassword) === trial)
+    const probe = join(escrow, 'check-' + randomBytes(8).toString('hex') + '.tmp')
+    writeFileSync(probe, encryptKey(trial, keyPassword), { flag: 'wx', mode: 0o600, flush: true })
+    requireSafe(decryptKey(readFileSync(probe), keyPassword) === trial)
+    rmSync(probe)
     stage = 'Cloudflare account and Pages access'
     const cf = mkdtempSync(join(dir, 'pages-'))
     const publish = cloudflare(cf)

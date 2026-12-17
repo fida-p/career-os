@@ -114,6 +114,15 @@ A synthetic invalid key was embedded by the original Vite build even though the 
 - Next run the private Windows preparation from the reviewed head while writes are paused. Native Windows, live CLI sign-in, hosted API restrictions, private backup readback, previous frontend availability and the Cloudflare Free account are unverified. Never send backup files, passphrases, keys, identities or terminal logs to chat or GitHub. A synthetic recovery exercise cannot verify a particular live archive.
 - After these checks request explicit approval for the seven migrations and separately scoped permission for any exact Auth origin change, Free Pages publication and owner login verification. Confirm the 11-version history and arrange secure signing key escrow before the frontend switch. Keep existing data if any step fails. No merge is authorized.
 
+### Deployment authorized for the db98cd8 application
+
+The owner confirmed private backup readback and separate passphrase storage, Windows tests (30 passed and two Linux-only skips), hosted Auth and API checks, dry run and build. Authorization covers exactly seven migrations on the existing project, Free Pages hosting, the required Auth URL configuration and verification. It excludes merging, destructive operations and costs.
+
+- Last independent hosted check returned `careeros_baseline_ok` with the four original versions. The private API exclusion, closed signup, anonymous denial and the production build also passed in the release workspace. No migration or publication occurred during that check.
+- Use the prepared Windows checkout for [the one-time operator command](windows-deployment.md). The Supabase CLI preserves the exact version IDs. The connector migration action does not accept an explicit version. The cloud CLI lacked login and direct database connectivity. The cloud environment subsequently went offline. The existing Windows session already completed the linked dry run.
+- At `d990ce0` all four workflows passed, including [34 Node tests](https://github.com/fida-p/career-os/actions/runs/49838813149) and [database security tests](https://github.com/fida-p/career-os/actions/runs/49838813438). The disposable postflight checked all eleven versions and historical digest preservation, then rejected an anonymous RPC grant. The follow-up pins Direct Upload to Pages and checks encrypted file readback with a random test value before migration. Check Actions on the final head. Real Windows execution, account login, signing key escrow, publication, Auth URL configuration and owner smoke tests remain unconfirmed.
+- On resume inspect live history and the reported stage first. Never repeat a partially completed deployment. Leave the database and keys intact on failure. Keep the exact production URL out of preview configurations. No change to the approved frontend or the eleven SQL migration files was needed.
+
 ### Resume and release checks
 
 1. Check out `test/careeros-v01` and inspect `git status -sb`, `git diff 7bd4b84...HEAD` and `git diff --check 7bd4b84...HEAD`.
