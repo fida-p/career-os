@@ -131,6 +131,12 @@ The original message covered platform, Node major version, Git, file integrity a
 
 Both official Windows archive digests and expected executable paths were verified. The checkout-only command passed on Node 24 in a shallow Git clone with CRLF files, a detached head and a path containing spaces. The runner rejected dirty and incomplete checkouts. Lint, TypeScript, build and 33 local tests passed with three platform-specific skips. Consult Actions at the release branch head for complete results. Native Windows execution, live migration, escrow and publication still need verification. Inspect live history before any further attempt following a stop.
 
+### Windows Node download stop at f04752d
+
+The laptop reported Node 26.15.0 on Windows x64. The temporary runtime download stopped before the archive integrity check, any database push or publication. Hosted history still showed four baseline versions. The original network cause is unknown. The new launcher uses Windows curl with HTTPS-only redirects and a PowerShell fallback for selected connection and HTTP errors. It checks the same pinned SHA-256 before extraction. A certificate or integrity failure stops the rollout.
+
+In Linux testing both curl and PowerShell fetched the Windows x64 ZIP from the official Node endpoints and matched the pinned digest. Lint, TypeScript, build and 34 tests passed with three environment-specific skips locally. Check Actions on the current head for the full suite. The next run requires the existing prepared Windows checkout. No application or migration files changed. Native Windows network access, deployment, escrow, Auth origin configuration and live owner testing remain unverified.
+
 ### Resume and release checks
 
 1. Check out `test/careeros-v01` and inspect `git status -sb`, `git diff 7bd4b84...HEAD` and `git diff --check 7bd4b84...HEAD`.

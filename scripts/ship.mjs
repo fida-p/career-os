@@ -129,7 +129,39 @@ export function verifyRuntime(bytes, arch) {
   requireSafe(createHash('sha256').update(bytes).digest('hex') === archives[arch])
 }
 
-async function temporaryNode() {
+// Only fixed official release URLs. Curl uses the Windows trust store and HTTPS
+// redirects. PowerShell can also use the system proxy when curl cannot connect.
+// Both paths return to the same mandatory hash check before extraction.
+export function downloadRuntime(dir, arch, system32, run = spawnSync) {
+  requireSafe(Object.hasOwn(archives, arch))
+  const file = 'node-' + runtimeVersion + '-win-' + arch + '.zip'
+  const opts = { cwd: dir, stdio: 'pipe', encoding: 'utf8', windowsHide: true, timeout: 200000 }
+  const curl = run(join(system32, 'curl.exe'), [
+    '-q', '--fail', '--silent', '--show-error', '--location', '--proto', '=https',
+    '--proto-redir', '=https', '--connect-timeout', '20', '--max-time', '180',
+    '--output', 'node.zip', 'https://nodejs.org/dist/' + runtimeVersion + '/' + file,
+  ], opts)
+  if (curl.status === 0) return 'node.zip'
+  const code = curl.status ?? curl.error?.code ?? 'unavailable'
+  stage = 'Node 24 download (curl ' + code + ')'
+  // No fallback after certificate, protocol or local file errors.
+  if (![5, 6, 7, 18, 22, 28, 52, 55, 56, 92, 'ENOENT', 'ETIMEDOUT'].includes(code)) {
+    throw Error('Download stopped.')
+  }
+  console.log('Trying the official release via Windows PowerShell.')
+  const url = 'https://nodejs.org/download/release/' + runtimeVersion + '/' + file
+  const ps = run(join(system32, 'WindowsPowerShell', 'v1.0', 'powershell.exe'), [
+    '-NoLogo', '-NoProfile', '-NonInteractive', '-Command',
+    "$ErrorActionPreference = 'Stop'\n$ProgressPreference = 'SilentlyContinue'\n" +
+    "Invoke-WebRequest -UseBasicParsing -TimeoutSec 180 -MaximumRedirection 0 -Uri '" + url +
+    "' -OutFile 'alternate.zip'",
+  ], opts)
+  stage = 'Node 24 download (curl ' + code + ', PowerShell ' + (ps.status ?? ps.error?.code ?? 'unavailable') + ')'
+  requireSafe(ps.status === 0)
+  return 'alternate.zip'
+}
+
+function temporaryNode() {
   stage = 'temporary Node directory'
   const dir = mkdtempSync(join(tmpdir(), 'cos-'))
   try {
@@ -138,16 +170,13 @@ async function temporaryNode() {
     const name = 'node-' + runtimeVersion + '-win-' + process.arch
     stage = 'official Node 24 download'
     console.log('Using a temporary Node 24 with bundled npm. System Node stays unchanged.')
-    const response = await fetch('https://nodejs.org/dist/' + runtimeVersion + '/' + name + '.zip', {
-      redirect: 'error', signal: AbortSignal.timeout(180000),
-    })
-    requireSafe(response.ok)
-    const bytes = Buffer.from(await response.arrayBuffer())
+    const system32 = join(process.env.SystemRoot, 'System32')
+    const zip = downloadRuntime(dir, process.arch, system32)
     stage = 'Node 24 archive integrity'
-    verifyRuntime(bytes, process.arch)
+    verifyRuntime(readFileSync(join(dir, zip)), process.arch)
+    console.log('Node 24 SHA-256 verified. Extracting.')
     stage = 'Node 24 extraction'
-    writeFileSync(join(dir, 'node.zip'), bytes, { flag: 'wx' })
-    shell(join(process.env.SystemRoot, 'System32', 'tar.exe'), ['-xf', 'node.zip'], dir)
+    shell(join(system32, 'tar.exe'), ['-xf', zip], dir)
     const bin = join(dir, name)
     const node = join(bin, 'node.exe')
     requireSafe(shell(node, ['--version'], dir).trim() === runtimeVersion)

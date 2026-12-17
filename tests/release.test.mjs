@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { preparedConfig, runtimeReady, verifyRuntime, verifySite } from '../scripts/ship.mjs'
+import { downloadRuntime, preparedConfig, runtimeReady, verifyRuntime, verifySite } from '../scripts/ship.mjs'
 import { buildPages, publicConfig, scopeHeaders } from '../scripts/pages.mjs'
 import { checkHosted, checkPlan, selectProject } from '../scripts/preflight.mjs'
 
@@ -123,4 +123,28 @@ test('checkout diagnostics stop locally and never print paths or start a deploym
   } finally {
     rmSync(cwd, { recursive: true, force: true })
   }
+})
+
+test('Windows download uses fixed HTTPS endpoints and separate files for transport fallback', () => {
+  const calls = []
+  const simulate = (...statuses) => (file, args, opts) => {
+    calls.push({ file, args, opts })
+    return { status: statuses.shift() }
+  }
+  const run = (...statuses) => downloadRuntime('temp', 'x64', 'sys', simulate(...statuses))
+  assert.equal(run(0), 'node.zip')
+  assert.equal(calls.length, 1)
+  assert.ok(calls[0].args.includes('--proto-redir'))
+  assert.equal(calls[0].args.at(-1), 'https://nodejs.org/dist/v24.22.3/node-v24.22.3-win-x64.zip')
+  assert.equal(run(28, 0), 'alternate.zip')
+  assert.equal(calls.length, 3)
+  assert.match(calls[2].args.at(-1), /nodejs[.]org\/download\/release\/v24[.]22[.]3/)
+  assert.equal(calls[2].opts.cwd, 'temp')
+  assert.throws(() => run(6, 1))
+  for (const code of [23, 35, 60]) {
+    const n = calls.length
+    assert.throws(() => run(code, 0))
+    assert.equal(calls.length, n + 1)
+  }
+  assert.throws(() => downloadRuntime('temp', '../other', 'sys', simulate(0)))
 })

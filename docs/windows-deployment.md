@@ -13,7 +13,7 @@ Use the original Windows release directory with its prepared `dist`, dependencie
 
 ### Checkout troubleshooting
 
-Use `node .\scripts\ship.mjs --check-checkout` for a local-only check. It exits before any Supabase or Cloudflare operation. The deployment command includes these checks. If the Windows Node installation lacks bundled npm or uses a different major version, the launcher downloads the official Node 24.22.3 archive for x64 or ARM64, checks SHA-256, and runs it from a temporary directory. The installed Node and system PATH remain unchanged. Windows must have its standard tar.exe and a writable temporary directory. Stop on a checksum or checkout mismatch. Share only the named stage and Node version.
+Use `node .\scripts\ship.mjs --check-checkout` for a local-only check. It exits before any Supabase or Cloudflare operation. The deployment command includes these checks. If the Windows Node installation lacks bundled npm or uses a different major version, the launcher downloads the official Node 24.22.3 archive for x64 or ARM64, checks SHA-256, and runs it from a temporary directory. The installed Node and system PATH remain unchanged. Windows must have its standard tar.exe and a writable temporary directory. The runner uses Windows curl and, for eligible transport errors, Windows PowerShell to download a separate copy from the official release endpoint. Both paths must pass the pinned SHA-256 check. If the download stops, share only the stage with numeric exit codes. Keep TLS and integrity verification enabled. Stop on a checksum or checkout mismatch. Share only the named stage and Node version.
 
 ## Private preparation in one run
 
