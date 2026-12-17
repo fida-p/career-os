@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { downloadRuntime, pagesOrigin, preparedConfig, runtimeReady, selectBaseline, verifyRuntime, verifySite } from '../scripts/ship.mjs'
 import { buildPages, publicConfig, scopeHeaders } from '../scripts/pages.mjs'
-import { checkHosted, checkPlan, installWindowsCLI, selectProject } from '../scripts/preflight.mjs'
+import { checkHosted, checkPlan, installWindowsCLI, selectProject, verifiedArchive } from '../scripts/preflight.mjs'
 
 const id = 'abcdefghijklmnopqrst'
 const origin = 'https://' + id + '.supabase.co'
@@ -153,9 +153,9 @@ test('Windows CLI download stops on TLS errors or corrupt archives before extrac
   const dir = mkdtempSync(join(tmpdir(), 'careeros-cli-'))
   const stages = []
   const report = value => stages.push(value)
-  const fallback = () => assert.fail('unexpected fallback')
+  const cache = join(dir, 'cache')
   try {
-    await assert.rejects(installWindowsCLI(dir, 'unknown', 'sys', report, assert.fail, fallback), /architecture/)
+    await assert.rejects(installWindowsCLI(dir, 'unknown', 'sys', report, assert.fail, cache), /architecture/)
     for (const code of [23, 35, 60, 0]) {
       const run = (file, args, opts) => {
         assert.equal(file, join('sys', 'curl.exe'))
@@ -165,7 +165,7 @@ test('Windows CLI download stops on TLS errors or corrupt archives before extrac
         if (code === 0) writeFileSync(join(opts.cwd, 'cli.tar.gz'), 'invalid')
         return { status: code }
       }
-      await assert.rejects(installWindowsCLI(dir, 'x64', 'sys', report, run, fallback),
+      await assert.rejects(installWindowsCLI(dir, 'x64', 'sys', report, run, cache),
         code === 0 ? /digest mismatch/ : /download stopped/)
       assert.equal(stages.at(-1), code === 0 ? 'Supabase CLI archive integrity' : 'Supabase CLI download (curl ' + code + ')')
     }
@@ -179,17 +179,20 @@ test('Windows CLI network fallback isolates partial downloads and still enforces
   const dir = mkdtempSync(join(tmpdir(), 'careeros-cli-'))
   let folder
   const run = (file, args, opts) => {
+    if (file.endsWith('powershell.exe')) {
+      assert.equal(opts.cwd, folder)
+      assert.ok(args.at(-1).includes('https://github.com/supabase/cli/releases/download/v2.84.2/supabase_windows_arm64.tar.gz'))
+      assert.ok(args.at(-1).includes('AllowAutoRedirect = $false'))
+      writeFileSync(join(folder, 'alternate.tar.gz'), 'corrupt')
+      return { status: 0 }
+    }
     assert.equal(file, join('sys', 'curl.exe'))
     folder = opts.cwd
     writeFileSync(join(folder, 'cli.tar.gz'), 'partial')
     return { status: 28 }
   }
-  const get = async url => {
-    assert.equal(url, 'https://github.com/supabase/cli/releases/download/v2.84.2/supabase_windows_arm64.tar.gz')
-    return { ok: true, url, arrayBuffer: async () => Buffer.from('corrupt') }
-  }
   try {
-    await assert.rejects(installWindowsCLI(dir, 'arm64', 'sys', () => {}, run, get), /digest mismatch/)
+    await assert.rejects(installWindowsCLI(dir, 'arm64', 'sys', () => {}, run, join(dir, 'cache')), /digest mismatch/)
     assert.equal(read(join(folder, 'cli.tar.gz')), 'partial')
     assert.equal(read(join(folder, 'alternate.tar.gz')), 'corrupt')
   } finally {
@@ -232,5 +235,25 @@ test('deployment and verification options cannot be combined or passed a passphr
     assert.equal(result.status, 1)
     assert.equal(result.stderr.trim(), 'No release requested.')
     assert.equal(result.stdout, '')
+  }
+})
+
+test('tool cache is verified on every use and never extracts a stale or corrupt archive', () => {
+  const root = mkdtempSync(join(tmpdir(), 'careeros-cache-'))
+  const cache = join(root, 'cache')
+  const name = 'synthetic.zip'
+  const get = download => verifiedArchive(root, cache, name,
+    'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad', download, () => {})
+  try {
+    writeFileSync(join(root, 'download.zip'), 'abc')
+    assert.equal(get(() => 'download.zip'), 'download.zip')
+    assert.equal(read(join(cache, name)), 'abc')
+    const file = get(assert.fail)
+    assert.equal(read(join(root, file)), 'abc')
+    writeFileSync(join(cache, name), 'damaged')
+    assert.throws(() => get(assert.fail), /digest mismatch/)
+    assert.equal(read(join(root, file)), 'abc')
+  } finally {
+    rmSync(root, { recursive: true, force: true })
   }
 })

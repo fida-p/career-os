@@ -7,7 +7,7 @@ import { delimiter, dirname, join, resolve } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 import { backup, reviewedSchema, hiddenPrompt, openSnapshot, snapshotQuery } from './baseline-backup.mjs'
-import { checkHosted, checkPlan, curlArchive, executable, runCli, selectProject, transportFailure } from './preflight.mjs'
+import { checkHosted, checkPlan, curlArchive, executable, runCli, selectProject, toolCache, transportFailure, verifiedArchive } from './preflight.mjs'
 import { buildPages, publicConfig } from './pages.mjs'
 
 const approved = 'db98cd87095df4490b683b4e7dfa44f16bf40640'
@@ -178,9 +178,8 @@ function temporaryNode() {
     stage = 'official Node 24 download'
     console.log('Using a temporary Node 24 with bundled npm. System Node stays unchanged.')
     const system32 = join(process.env.SystemRoot, 'System32')
-    const zip = downloadRuntime(dir, process.arch, system32)
-    stage = 'Node 24 archive integrity'
-    verifyRuntime(readFileSync(join(dir, zip)), process.arch)
+    const zip = verifiedArchive(dir, toolCache(), name + '.zip', archives[process.arch],
+      () => downloadRuntime(dir, process.arch, system32), () => { stage = 'Node 24 archive integrity' })
     console.log('Node 24 SHA-256 verified. Extracting.')
     stage = 'Node 24 extraction'
     shell(join(system32, 'tar.exe'), ['-xf', zip], dir)

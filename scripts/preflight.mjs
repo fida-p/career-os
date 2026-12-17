@@ -1,7 +1,7 @@
 // Read-only preflight. No migration apply, account creation, owner password or deploy.
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { cpSync, writeFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, writeFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -64,8 +64,69 @@ export function transportFailure(code) {
   return [5, 6, 7, 18, 22, 28, 52, 55, 56, 92, 'ENOENT', 'ETIMEDOUT'].includes(code)
 }
 
+// Cache only public archives. Extract from a private copy, never from the cache.
+export function toolCache() {
+  return join(process.env.LOCALAPPDATA, 'CareerOS', 'ToolCache')
+}
+
+export function verifiedArchive(dir, cache, name, digest, download, checking) {
+  const path = join(cache, name)
+  const hit = existsSync(path)
+  const file = hit ? 'cached.archive' : download()
+  checking()
+  const bytes = readFileSync(hit ? path : join(dir, file))
+  if (createHash('sha256').update(bytes).digest('hex') !== digest) {
+    throw Error('Archive digest mismatch.')
+  }
+  if (hit) {
+    writeFileSync(join(dir, file), bytes, { flag: 'wx' })
+    console.log('Reusing verified ' + name)
+  } else {
+    mkdirSync(cache, { recursive: true })
+    writeFileSync(path, bytes, { flag: 'wx', flush: true })
+  }
+  return file
+}
+
+// Windows PowerShell uses the system proxy. Follow only the single HTTPS
+// redirect to the official GitHub asset host, without printing signed URLs.
+function downloadCLI(dir, system32, url, report, run) {
+  report('Supabase CLI download')
+  const code = curlArchive(dir, system32, url, 'cli.tar.gz', run)
+  if (code === 0) return 'cli.tar.gz'
+  report('Supabase CLI download (curl ' + code + ')')
+  if (!transportFailure(code)) throw Error('CLI download stopped.')
+  console.log('Trying the official Supabase CLI via Windows PowerShell. Allow up to 8 minutes.')
+  const command = `
+    $ErrorActionPreference = 'Stop'
+    Add-Type -AssemblyName System.Net.Http
+    $handler = New-Object System.Net.Http.HttpClientHandler
+    $handler.AllowAutoRedirect = $false
+    $client = [System.Net.Http.HttpClient]::new($handler)
+    $client.Timeout = [TimeSpan]::FromSeconds(480)
+    $client.DefaultRequestHeaders.UserAgent.ParseAdd('CareerOS/0.1')
+    $response = $client.GetAsync('${url}').GetAwaiter().GetResult()
+    if ([int]$response.StatusCode -in 301,302,303,307,308) {
+      $next = $response.Headers.Location
+      if ($next.Scheme -ne 'https' -or $next.Host -ne 'release-assets.githubusercontent.com') { exit 2 }
+      $response = $client.GetAsync($next).GetAwaiter().GetResult()
+    }
+    if ([int]$response.StatusCode -ne 200) { exit 3 }
+    $bytes = $response.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult()
+    [IO.File]::WriteAllBytes((Join-Path $PWD 'alternate.tar.gz'), $bytes)
+  `
+  const ps = run(join(system32, 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
+    ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', command],
+    { cwd: dir, stdio: 'pipe', windowsHide: true, timeout: 500000 })
+  if (ps.status !== 0) {
+    report('Supabase CLI download (curl ' + code + ', PowerShell ' + (ps.status ?? ps.error?.code ?? 'unavailable') + ')')
+    throw Error('CLI download stopped.')
+  }
+  return 'alternate.tar.gz'
+}
+
 // Official release checksums from github.com/supabase/cli/releases/tag/v2.84.2.
-export async function installWindowsCLI(dir, arch, system32, report, run = spawnSync, get = fetch) {
+export async function installWindowsCLI(dir, arch, system32, report, run = spawnSync, cache = toolCache()) {
   const platform = {
     x64: ['amd64', '617b37d756d3a6457ac63f60372ce85a816112350f97ebda711fddb4002b346c'],
     arm64: ['arm64', '4e74271ce888f354e5a96ee92b96d5c9b7af7479c337ed8b5d58389bc503fbb2'],
@@ -74,23 +135,8 @@ export async function installWindowsCLI(dir, arch, system32, report, run = spawn
   const toolDir = mkdtempSync(join(dir, 'tools-'))
   const url = 'https://github.com/supabase/cli/releases/download/v2.84.2/supabase_windows_' +
     platform[0] + '.tar.gz'
-  report('Supabase CLI download')
-  let file = 'cli.tar.gz'
-  const code = curlArchive(toolDir, system32, url, file, run)
-  if (code !== 0) {
-    report('Supabase CLI download (curl ' + code + ')')
-    if (!transportFailure(code)) throw Error('CLI download stopped.')
-    const response = await get(url, { signal: AbortSignal.timeout(180000) })
-    if (!response.ok || !response.url.startsWith('https://')) {
-      report('Supabase CLI download (curl ' + code + ', HTTP ' + response.status + ')')
-      throw Error('Could not download the official Supabase CLI.')
-    }
-    file = 'alternate.tar.gz'
-    writeFileSync(join(toolDir, file), Buffer.from(await response.arrayBuffer()), { flag: 'wx' })
-  }
-  report('Supabase CLI archive integrity')
-  const bytes = readFileSync(join(toolDir, file))
-  if (createHash('sha256').update(bytes).digest('hex') !== platform[1]) throw Error('CLI digest mismatch.')
+  const file = verifiedArchive(toolDir, cache, 'supabase-2.84.2-' + arch + '.tar.gz', platform[1],
+    () => downloadCLI(toolDir, system32, url, report, run), () => report('Supabase CLI archive integrity'))
   report('Supabase CLI extraction')
   const tar = join(system32, 'tar.exe')
   const extracted = run(tar, ['-xzf', file, 'supabase.exe'], { cwd: toolDir, windowsHide: true })
@@ -102,7 +148,7 @@ export async function executable(dir, report = () => {}) {
   const installed = spawnSync('supabase', ['--version'], { cwd: dir, encoding: 'utf8' })
   if (installed.status === 0 && installed.stdout.trim() === '2.84.2') return 'supabase'
   if (process.platform !== 'win32') throw Error('Use the reviewed Supabase CLI 2.84.2.')
-  console.log('Fetching temporary Supabase CLI 2.84.2 with Windows curl.')
+  console.log('Preparing verified Supabase CLI 2.84.2.')
   return installWindowsCLI(dir, process.arch, join(process.env.SystemRoot, 'System32'), report)
 }
 
