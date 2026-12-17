@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { preparedConfig, verifySite } from '../scripts/ship.mjs'
+import { preparedConfig, runtimeReady, verifyRuntime, verifySite } from '../scripts/ship.mjs'
 import { buildPages, publicConfig, scopeHeaders } from '../scripts/pages.mjs'
 import { checkHosted, checkPlan, selectProject } from '../scripts/preflight.mjs'
 
@@ -91,4 +92,35 @@ test('hosted checks fail closed on signup, anonymous login or unexpected Data AP
   }
   await assert.rejects(checkHosted(env, responses(closed, 200)), /anonymous profile/)
   await assert.rejects(checkHosted(env, responses(closed, 401, 200)), /private/)
+})
+
+test('release needs Node 24 with npm and rejects unverified runtime archives', () => {
+  assert.equal(runtimeReady('24.22.3', true), true)
+  assert.equal(runtimeReady('24.22.3', false), false)
+  for (const version of ['22.16.0', '25.1.0', '26.0.0']) assert.equal(runtimeReady(version, true), false)
+  for (const arch of ['arm64', 'x64', 'other']) {
+    assert.throws(() => verifyRuntime(Buffer.from('invalid zip'), arch), /gate failed/)
+  }
+})
+
+test('checkout diagnostics stop locally and never print paths or start a deployment', {
+  skip: process.platform !== 'linux' || !process.versions.node.startsWith('24.'),
+}, () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'careeros-checkout-'))
+  const check = expected => {
+    const r = spawnSync(process.execPath, [join(process.cwd(), 'scripts/ship.mjs'), '--check-checkout'],
+      { cwd, encoding: 'utf8' })
+    assert.equal(r.status, 1)
+    assert.ok(r.stderr.includes('Stopped at ' + expected + '.'))
+    assert.ok(!r.stderr.includes(cwd) && !r.stderr.includes('private-file'))
+    assert.equal(r.stdout, '')
+  }
+  try {
+    execFileSync('git', ['init', '--quiet'], { cwd })
+    check('approved commit missing from local history')
+    writeFileSync(join(cwd, 'private-file'), 'synthetic')
+    check('uncommitted or untracked files')
+  } finally {
+    rmSync(cwd, { recursive: true, force: true })
+  }
 })

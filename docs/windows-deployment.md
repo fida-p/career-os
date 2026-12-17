@@ -11,6 +11,10 @@ Use the original Windows release directory with its prepared `dist`, dependencie
 - After the script confirms hosting, open the displayed Supabase Auth URL Configuration link. Set Site URL to the exact printed HTTPS Pages origin and allow only the approved exact redirect URL. Do not add a wildcard or remove unrelated entries without review. Save and complete the private owner checks in section 4. The script does not modify Auth settings.
 - On a stop, share only the stage and any already published public URL. Do not rerun. A migration may already be committed or a site may already exist. Check history, escrow and the actual hosting state first. Never send CLI logs, keys, credentials or archives.
 
+### Checkout troubleshooting
+
+Use `node .\scripts\ship.mjs --check-checkout` for a local-only check. It exits before any Supabase or Cloudflare operation. The deployment command includes these checks. If the Windows Node installation lacks bundled npm or uses a different major version, the launcher downloads the official Node 24.22.3 archive for x64 or ARM64, checks SHA-256, and runs it from a temporary directory. The installed Node and system PATH remain unchanged. Windows must have its standard tar.exe and a writable temporary directory. Stop on a checksum or checkout mismatch. Share only the named stage and Node version.
+
 ## Private preparation in one run
 
 On a trusted Windows PC, stop application writes and close any terminal recording or debugging. Use the reviewed commit with Node 24 and the lockfile dependencies already installed. From the repository root in a regular interactive PowerShell terminal run the following once.

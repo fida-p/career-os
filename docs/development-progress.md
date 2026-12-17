@@ -123,6 +123,14 @@ The owner confirmed private backup readback and separate passphrase storage, Win
 - At `d990ce0` all four workflows passed, including [34 Node tests](https://github.com/fida-p/career-os/actions/runs/49838813149) and [database security tests](https://github.com/fida-p/career-os/actions/runs/49838813438). The disposable postflight checked all eleven versions and historical digest preservation, then rejected an anonymous RPC grant. The follow-up pins Direct Upload to Pages and checks encrypted file readback with a random test value before migration. Check Actions on the final head. Real Windows execution, account login, signing key escrow, publication, Auth URL configuration and owner smoke tests remain unconfirmed.
 - On resume inspect live history and the reported stage first. Never repeat a partially completed deployment. Leave the database and keys intact on failure. Keep the exact production URL out of preview configurations. No change to the approved frontend or the eleven SQL migration files was needed.
 
+### Windows checkout stop at 5900224
+
+The first Windows deployment attempt reached the checkout check and exited before Supabase CLI initialization. A fresh hosted history read confirmed the original four versions. No migrations, key retrieval, Cloudflare creation or publication occurred in that attempt. Existing authorization remains in force for the original release scope.
+
+The original message covered platform, Node major version, Git, file integrity and local temporary storage. The exact failing condition on the laptop is unknown. Preparation could succeed on another Node major while deployment required Node 24. The operator tool now identifies each failing check separately. On Windows it can run under a temporary official Node 24.22.3 with bundled npm, verified by SHA-256. It retains all source, backup and database gates. No application or migration changed.
+
+Both official Windows archive digests and expected executable paths were verified. The checkout-only command passed on Node 24 in a shallow Git clone with CRLF files, a detached head and a path containing spaces. The runner rejected dirty and incomplete checkouts. Lint, TypeScript, build and 33 local tests passed with three platform-specific skips. Consult Actions at the release branch head for complete results. Native Windows execution, live migration, escrow and publication still need verification. Inspect live history before any further attempt following a stop.
+
 ### Resume and release checks
 
 1. Check out `test/careeros-v01` and inspect `git status -sb`, `git diff 7bd4b84...HEAD` and `git diff --check 7bd4b84...HEAD`.

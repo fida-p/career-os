@@ -1,9 +1,9 @@
 // One-time operator tool. No changes on import or without the explicit release argument.
-import { execFileSync } from 'node:child_process'
-import { randomBytes, createCipheriv, createDecipheriv, scryptSync } from 'node:crypto'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { createHash, randomBytes, createCipheriv, createDecipheriv, scryptSync } from 'node:crypto'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { delimiter, dirname, join, resolve } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 import { reviewedSchema, hiddenPrompt, openSnapshot, snapshotQuery } from './baseline-backup.mjs'
@@ -111,17 +111,90 @@ export async function verifySite(site, folder, origin, get = fetch) {
   }
 }
 
-let stage = 'release checkout'
-async function release() {
-  requireSafe(process.platform === 'win32' && process.versions.node.startsWith('24.'))
+let stage = 'Windows platform'
+
+// A checkout created by release:prepare can be running a different Node major.
+// Use the official Node 24 zip only for this process. Keep the installed runtime intact.
+const runtimeVersion = 'v24.22.3'
+const archives = {
+  x64: 'e612af99f626ab415ea225af6bce5c971feb448cb5cae250bb1c3fa50c5f7d9f',
+  arm64: 'b3cc74a295b39d4f273271e96f58c06dd2b35757ca12abec64c7d0598b434f14',
+}
+
+export function runtimeReady(version, npmPresent) {
+  return version.startsWith('24.') && npmPresent
+}
+
+export function verifyRuntime(bytes, arch) {
+  requireSafe(createHash('sha256').update(bytes).digest('hex') === archives[arch])
+}
+
+async function temporaryNode() {
+  stage = 'temporary Node directory'
+  const dir = mkdtempSync(join(tmpdir(), 'cos-'))
+  try {
+    stage = 'Windows runtime architecture'
+    requireSafe(Object.hasOwn(archives, process.arch))
+    const name = 'node-' + runtimeVersion + '-win-' + process.arch
+    stage = 'official Node 24 download'
+    console.log('Using a temporary Node 24 with bundled npm. System Node stays unchanged.')
+    const response = await fetch('https://nodejs.org/dist/' + runtimeVersion + '/' + name + '.zip', {
+      redirect: 'error', signal: AbortSignal.timeout(180000),
+    })
+    requireSafe(response.ok)
+    const bytes = Buffer.from(await response.arrayBuffer())
+    stage = 'Node 24 archive integrity'
+    verifyRuntime(bytes, process.arch)
+    stage = 'Node 24 extraction'
+    writeFileSync(join(dir, 'node.zip'), bytes, { flag: 'wx' })
+    shell(join(process.env.SystemRoot, 'System32', 'tar.exe'), ['-xf', 'node.zip'], dir)
+    const bin = join(dir, name)
+    const node = join(bin, 'node.exe')
+    requireSafe(shell(node, ['--version'], dir).trim() === runtimeVersion)
+    requireSafe(existsSync(join(bin, 'node_modules/npm/bin/npm-cli.js')))
+    stage = 'Node 24 startup'
+    const child = spawnSync(node, process.argv.slice(1), {
+      stdio: 'inherit', env: { ...process.env, PATH: bin + delimiter + process.env.PATH },
+    })
+    requireSafe(!child.error && child.status !== null)
+    process.exitCode = child.status
+  } finally {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 3 })
+  }
+}
+
+function checkout() {
+  stage = 'Node 24 runtime'
+  requireSafe(process.versions.node.startsWith('24.'))
   const git = (...args) => shell('git', args, process.cwd()).trim()
-  requireSafe(!git('status', '--porcelain', '--untracked-files=all'))
+  stage = 'Git working tree access'
+  const changes = git('status', '--porcelain', '--untracked-files=all')
+  stage = 'uncommitted or untracked files'
+  requireSafe(!changes)
+  stage = 'approved commit missing from local history'
+  git('cat-file', '-e', approved + '^{commit}')
+  stage = 'approved application comparison'
   git('diff', '--exit-code', approved, 'HEAD', '--', 'src', 'public', 'supabase', 'index.html',
     'vite.config.ts', 'package.json', 'package-lock.json', 'scripts/pages.mjs',
     'scripts/preflight.sql', 'scripts/baseline-backup.mjs')
+  stage = 'migration names, order or contents'
   const schema = reviewedSchema()
-  const dir = mkdtempSync(join(tmpdir(), 'careeros-rollout-'))
+  stage = 'temporary release directory'
+  return { schema, dir: mkdtempSync(join(tmpdir(), 'careeros-rollout-')) }
+}
+
+async function release(checkOnly) {
+  if (!checkOnly) requireSafe(process.platform === 'win32')
+  if (process.platform === 'win32') {
+    console.log('Detected Node ' + process.versions.node + ' on Windows ' + process.arch + '.')
+    if (!runtimeReady(process.versions.node, existsSync(join(dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js')))) {
+      return temporaryNode()
+    }
+  }
+  const { schema, dir } = checkout()
   try {
+    console.log('Node, Git, approved application and migration hashes verified.')
+    if (checkOnly) return
     stage = 'Supabase CLI and project selection'
     const binary = await executable(dir)
     const cli = (...args) => runCli(binary, dir, args)
@@ -215,11 +288,11 @@ async function release() {
 }
 
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
-  if (process.argv.length !== 3 || process.argv[2] !== '--deploy-v01') {
+  if (process.argv.length !== 3 || !['--deploy-v01', '--check-checkout'].includes(process.argv[2])) {
     console.error('No release requested.')
     process.exitCode = 1
   } else {
-    try { await release() } catch {
+    try { await release(process.argv[2] === '--check-checkout') } catch {
       console.error('Stopped at ' + stage + '. Do not retry until reviewed. Share only this stage.')
       process.exitCode = 1
     }
