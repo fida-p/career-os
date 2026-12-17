@@ -49,30 +49,61 @@ export async function checkHosted(env, get = fetch) {
   }
 }
 
+// Fixed public archives only. No curl configuration files, plaintext redirects,
+// credentials or CLI output. A transport error can use a second download path.
+export function curlArchive(dir, system32, url, output, run = spawnSync) {
+  const result = run(join(system32, 'curl.exe'), [
+    '-q', '--fail', '--silent', '--show-error', '--location', '--proto', '=https',
+    '--proto-redir', '=https', '--connect-timeout', '20', '--max-time', '180',
+    '--output', output, url,
+  ], { cwd: dir, stdio: 'pipe', encoding: 'utf8', windowsHide: true, timeout: 200000 })
+  return result.status ?? result.error?.code ?? 'unavailable'
+}
+
+export function transportFailure(code) {
+  return [5, 6, 7, 18, 22, 28, 52, 55, 56, 92, 'ENOENT', 'ETIMEDOUT'].includes(code)
+}
+
 // Official release checksums from github.com/supabase/cli/releases/tag/v2.84.2.
-export async function executable(dir) {
-  const installed = spawnSync('supabase', ['--version'], { cwd: dir, encoding: 'utf8' })
-  if (installed.status === 0 && installed.stdout.trim() === '2.84.2') return 'supabase'
-  if (process.platform !== 'win32') throw Error('Use the reviewed Supabase CLI 2.84.2.')
+export async function installWindowsCLI(dir, arch, system32, report, run = spawnSync, get = fetch) {
   const platform = {
     x64: ['amd64', '617b37d756d3a6457ac63f60372ce85a816112350f97ebda711fddb4002b346c'],
     arm64: ['arm64', '4e74271ce888f354e5a96ee92b96d5c9b7af7479c337ed8b5d58389bc503fbb2'],
-  }[process.arch]
-  if (!platform) throw Error('Unsupported Windows architecture.')
-  console.log('Fetching temporary Supabase CLI 2.84.2 from the official release.')
+  }[arch]
+  if (!Array.isArray(platform)) throw Error('Unsupported Windows architecture.')
+  const toolDir = mkdtempSync(join(dir, 'tools-'))
   const url = 'https://github.com/supabase/cli/releases/download/v2.84.2/supabase_windows_' +
     platform[0] + '.tar.gz'
-  const response = await fetch(url, { signal: AbortSignal.timeout(120000) })
-  if (!response.ok) throw Error('Could not download the official Supabase CLI.')
-  const bytes = Buffer.from(await response.arrayBuffer())
-  if (createHash('sha256').update(bytes).digest('hex') !== platform[1]) throw Error('CLI digest mismatch.')
-  const toolDir = mkdtempSync(join(dir, 'tools-'))
-  writeFileSync(join(toolDir, 'cli.tar.gz'), bytes, { flag: 'wx' })
-  const tar = join(process.env.SystemRoot, 'System32', 'tar.exe')
-  if (spawnSync(tar, ['-xzf', 'cli.tar.gz'], { cwd: toolDir }).status !== 0) {
-    throw Error('Windows tar could not extract Supabase CLI.')
+  report('Supabase CLI download')
+  let file = 'cli.tar.gz'
+  const code = curlArchive(toolDir, system32, url, file, run)
+  if (code !== 0) {
+    report('Supabase CLI download (curl ' + code + ')')
+    if (!transportFailure(code)) throw Error('CLI download stopped.')
+    const response = await get(url, { signal: AbortSignal.timeout(180000) })
+    if (!response.ok || !response.url.startsWith('https://')) {
+      report('Supabase CLI download (curl ' + code + ', HTTP ' + response.status + ')')
+      throw Error('Could not download the official Supabase CLI.')
+    }
+    file = 'alternate.tar.gz'
+    writeFileSync(join(toolDir, file), Buffer.from(await response.arrayBuffer()), { flag: 'wx' })
   }
+  report('Supabase CLI archive integrity')
+  const bytes = readFileSync(join(toolDir, file))
+  if (createHash('sha256').update(bytes).digest('hex') !== platform[1]) throw Error('CLI digest mismatch.')
+  report('Supabase CLI extraction')
+  const tar = join(system32, 'tar.exe')
+  const extracted = run(tar, ['-xzf', file, 'supabase.exe'], { cwd: toolDir, windowsHide: true })
+  if (extracted.status !== 0) throw Error('Windows tar could not extract Supabase CLI.')
   return join(toolDir, 'supabase.exe')
+}
+
+export async function executable(dir, report = () => {}) {
+  const installed = spawnSync('supabase', ['--version'], { cwd: dir, encoding: 'utf8' })
+  if (installed.status === 0 && installed.stdout.trim() === '2.84.2') return 'supabase'
+  if (process.platform !== 'win32') throw Error('Use the reviewed Supabase CLI 2.84.2.')
+  console.log('Fetching temporary Supabase CLI 2.84.2 with Windows curl.')
+  return installWindowsCLI(dir, process.arch, join(process.env.SystemRoot, 'System32'), report)
 }
 
 export function runCli(binary, cwd, args, interactive = false) {

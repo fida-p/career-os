@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { downloadRuntime, preparedConfig, runtimeReady, verifyRuntime, verifySite } from '../scripts/ship.mjs'
 import { buildPages, publicConfig, scopeHeaders } from '../scripts/pages.mjs'
-import { checkHosted, checkPlan, selectProject } from '../scripts/preflight.mjs'
+import { checkHosted, checkPlan, installWindowsCLI, selectProject } from '../scripts/preflight.mjs'
 
 const id = 'abcdefghijklmnopqrst'
 const origin = 'https://' + id + '.supabase.co'
@@ -147,4 +147,52 @@ test('Windows download uses fixed HTTPS endpoints and separate files for transpo
     assert.equal(calls.length, n + 1)
   }
   assert.throws(() => downloadRuntime('temp', '../other', 'sys', simulate(0)))
+})
+
+test('Windows CLI download stops on TLS errors or corrupt archives before extraction', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'careeros-cli-'))
+  const stages = []
+  const report = value => stages.push(value)
+  const fallback = () => assert.fail('unexpected fallback')
+  try {
+    await assert.rejects(installWindowsCLI(dir, 'unknown', 'sys', report, assert.fail, fallback), /architecture/)
+    for (const code of [23, 35, 60, 0]) {
+      const run = (file, args, opts) => {
+        assert.equal(file, join('sys', 'curl.exe'))
+        assert.equal(args[0], '-q')
+        assert.equal(args[args.indexOf('--proto-redir') + 1], '=https')
+        assert.equal(args.at(-1), 'https://github.com/supabase/cli/releases/download/v2.84.2/supabase_windows_amd64.tar.gz')
+        if (code === 0) writeFileSync(join(opts.cwd, 'cli.tar.gz'), 'invalid')
+        return { status: code }
+      }
+      await assert.rejects(installWindowsCLI(dir, 'x64', 'sys', report, run, fallback),
+        code === 0 ? /digest mismatch/ : /download stopped/)
+      assert.equal(stages.at(-1), code === 0 ? 'Supabase CLI archive integrity' : 'Supabase CLI download (curl ' + code + ')')
+    }
+    assert.ok(!stages.includes('Supabase CLI extraction'))
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('Windows CLI network fallback isolates partial downloads and still enforces the pinned digest', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'careeros-cli-'))
+  let folder
+  const run = (file, args, opts) => {
+    assert.equal(file, join('sys', 'curl.exe'))
+    folder = opts.cwd
+    writeFileSync(join(folder, 'cli.tar.gz'), 'partial')
+    return { status: 28 }
+  }
+  const get = async url => {
+    assert.equal(url, 'https://github.com/supabase/cli/releases/download/v2.84.2/supabase_windows_arm64.tar.gz')
+    return { ok: true, url, arrayBuffer: async () => Buffer.from('corrupt') }
+  }
+  try {
+    await assert.rejects(installWindowsCLI(dir, 'arm64', 'sys', () => {}, run, get), /digest mismatch/)
+    assert.equal(read(join(folder, 'cli.tar.gz')), 'partial')
+    assert.equal(read(join(folder, 'alternate.tar.gz')), 'corrupt')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

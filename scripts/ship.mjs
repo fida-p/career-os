@@ -7,7 +7,7 @@ import { delimiter, dirname, join, resolve } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 import { reviewedSchema, hiddenPrompt, openSnapshot, snapshotQuery } from './baseline-backup.mjs'
-import { checkHosted, checkPlan, executable, runCli, selectProject } from './preflight.mjs'
+import { checkHosted, checkPlan, curlArchive, executable, runCli, selectProject, transportFailure } from './preflight.mjs'
 import { buildPages, publicConfig } from './pages.mjs'
 
 const approved = 'db98cd87095df4490b683b4e7dfa44f16bf40640'
@@ -64,8 +64,8 @@ function shell(file, args, cwd, interactive = false, env = process.env) {
   return execFileSync(file, args, { cwd, env, encoding: 'utf8', stdio: interactive ? 'inherit' : 'pipe' })
 }
 
-function cloudflare(dir) {
-  const name = 'career-os-' + randomBytes(5).toString('hex')
+function installWrangler(dir) {
+  stage = 'Wrangler installation with bundled npm'
   const npm = join(dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js')
   const env = { ...process.env, WRANGLER_SEND_METRICS: 'false', NO_COLOR: '1' }
   for (const k of Object.keys(env)) {
@@ -75,15 +75,26 @@ function cloudflare(dir) {
   node([npm, 'install', '--prefix', dir, '--ignore-scripts', '--no-fund', '--no-audit', 'wrangler@4.173.1'])
   const wrangler = (args, interactive = false) =>
     node([join(dir, 'node_modules/wrangler/bin/wrangler.js'), ...args], interactive)
+  stage = 'Wrangler version check'
+  requireSafe(wrangler(['--version']).trim().split(/\s+/).includes('4.173.1'))
+  return { wrangler, env }
+}
+
+function cloudflare({ wrangler, env }) {
+  const name = 'career-os-' + randomBytes(5).toString('hex')
+  stage = 'Cloudflare account lookup'
   const account = () => JSON.parse(wrangler(['whoami', '--json']))
   let user
   try { user = account() } catch {
+    stage = 'Cloudflare browser login'
     wrangler(['login', '--use-keyring', '--scopes', 'account:read', 'user:read', 'pages:write'], true)
     user = account()
   }
+  stage = 'Cloudflare account selection'
   const accounts = user.accounts?.filter(a => !env.CLOUDFLARE_ACCOUNT_ID || a.id === env.CLOUDFLARE_ACCOUNT_ID)
   requireSafe(user.loggedIn && accounts?.length === 1 && /^[a-f0-9]{32}$/.test(accounts[0].id))
   env.CLOUDFLARE_ACCOUNT_ID = accounts[0].id
+  stage = 'Cloudflare Pages access'
   const projects = () => JSON.parse(wrangler(['pages', 'project', 'list', '--json']))
   requireSafe(!projects().some(p => p['Project Name'] === name))
   return folder => {
@@ -136,16 +147,12 @@ export function downloadRuntime(dir, arch, system32, run = spawnSync) {
   requireSafe(Object.hasOwn(archives, arch))
   const file = 'node-' + runtimeVersion + '-win-' + arch + '.zip'
   const opts = { cwd: dir, stdio: 'pipe', encoding: 'utf8', windowsHide: true, timeout: 200000 }
-  const curl = run(join(system32, 'curl.exe'), [
-    '-q', '--fail', '--silent', '--show-error', '--location', '--proto', '=https',
-    '--proto-redir', '=https', '--connect-timeout', '20', '--max-time', '180',
-    '--output', 'node.zip', 'https://nodejs.org/dist/' + runtimeVersion + '/' + file,
-  ], opts)
-  if (curl.status === 0) return 'node.zip'
-  const code = curl.status ?? curl.error?.code ?? 'unavailable'
+  const code = curlArchive(dir, system32, 'https://nodejs.org/dist/' + runtimeVersion + '/' + file,
+    'node.zip', run)
+  if (code === 0) return 'node.zip'
   stage = 'Node 24 download (curl ' + code + ')'
   // No fallback after certificate, protocol or local file errors.
-  if (![5, 6, 7, 18, 22, 28, 52, 55, 56, 92, 'ENOENT', 'ETIMEDOUT'].includes(code)) {
+  if (!transportFailure(code)) {
     throw Error('Download stopped.')
   }
   console.log('Trying the official release via Windows PowerShell.')
@@ -182,7 +189,7 @@ function temporaryNode() {
     requireSafe(shell(node, ['--version'], dir).trim() === runtimeVersion)
     requireSafe(existsSync(join(bin, 'node_modules/npm/bin/npm-cli.js')))
     stage = 'Node 24 startup'
-    const child = spawnSync(node, process.argv.slice(1), {
+    const child = spawnSync(node, ['--use-system-ca', '--use-env-proxy', ...process.argv.slice(1)], {
       stdio: 'inherit', env: { ...process.env, PATH: bin + delimiter + process.env.PATH },
     })
     requireSafe(!child.error && child.status !== null)
@@ -212,8 +219,8 @@ function checkout() {
   return { schema, dir: mkdtempSync(join(tmpdir(), 'careeros-rollout-')) }
 }
 
-async function release(checkOnly) {
-  if (!checkOnly) requireSafe(process.platform === 'win32')
+async function release(mode) {
+  if (mode !== '--check-checkout') requireSafe(process.platform === 'win32')
   if (process.platform === 'win32') {
     console.log('Detected Node ' + process.versions.node + ' on Windows ' + process.arch + '.')
     if (!runtimeReady(process.versions.node, existsSync(join(dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js')))) {
@@ -223,18 +230,30 @@ async function release(checkOnly) {
   const { schema, dir } = checkout()
   try {
     console.log('Node, Git, approved application and migration hashes verified.')
-    if (checkOnly) return
-    stage = 'Supabase CLI and project selection'
-    const binary = await executable(dir)
+    if (mode === '--check-checkout') return
+    stage = 'Supabase CLI discovery'
+    const binary = await executable(dir, value => { stage = value })
+    stage = 'Supabase CLI version check'
     const cli = (...args) => runCli(binary, dir, args)
     requireSafe(cli('--version').stdout.trim() === '2.84.2')
+    console.log('Supabase CLI 2.84.2 verified.')
+    const tools = installWrangler(mkdtempSync(join(dir, 'pages-')))
+    console.log('Wrangler 4.173.1 verified.')
+    if (mode !== '--deploy-v01') return
+    stage = 'Supabase project listing'
     const list = () => cli('projects', 'list', '--agent=no', '-o', 'json').stdout
     let raw
     try { raw = list() } catch {
+      stage = 'Supabase CLI login'
       runCli(binary, dir, ['login'], true)
+      stage = 'Supabase project listing after login'
       raw = list()
     }
-    const ref = selectProject(JSON.parse(raw))
+    stage = 'Supabase project list format'
+    const projects = JSON.parse(raw)
+    stage = 'unique career-os project selection'
+    const ref = selectProject(projects)
+    console.log('Existing career-os project selected.')
     stage = 'prepared project, Auth and private API restrictions'
     const config = preparedConfig('dist', ref)
     await checkHosted(config)
@@ -278,9 +297,7 @@ async function release(checkOnly) {
     writeFileSync(probe, encryptKey(trial, keyPassword), { flag: 'wx', mode: 0o600, flush: true })
     requireSafe(decryptKey(readFileSync(probe), keyPassword) === trial)
     rmSync(probe)
-    stage = 'Cloudflare account and Pages access'
-    const cf = mkdtempSync(join(dir, 'pages-'))
-    const publish = cloudflare(cf)
+    const publish = cloudflare(tools)
     stage = 'last preflight and exact dry run'
     checkTarget()
     requireSafe(query(read('scripts/preflight.sql')).result === 'careeros_baseline_ok')
@@ -317,11 +334,11 @@ async function release(checkOnly) {
 }
 
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
-  if (process.argv.length !== 3 || !['--deploy-v01', '--check-checkout'].includes(process.argv[2])) {
+  if (process.argv.length !== 3 || !['--deploy-v01', '--check-checkout', '--check-tools'].includes(process.argv[2])) {
     console.error('No release requested.')
     process.exitCode = 1
   } else {
-    try { await release(process.argv[2] === '--check-checkout') } catch {
+    try { await release(process.argv[2]) } catch {
       console.error('Stopped at ' + stage + '. Do not retry until reviewed. Share only this stage.')
       process.exitCode = 1
     }

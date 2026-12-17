@@ -137,6 +137,14 @@ The laptop reported Node 26.15.0 on Windows x64. The temporary runtime download 
 
 In Linux testing both curl and PowerShell fetched the Windows x64 ZIP from the official Node endpoints and matched the pinned digest. Lint, TypeScript, build and 34 tests passed with three environment-specific skips locally. Check Actions on the current head for the full suite. The next run requires the existing prepared Windows checkout. No application or migration files changed. Native Windows network access, deployment, escrow, Auth origin configuration and live owner testing remain unverified.
 
+### Windows Supabase CLI stop at 0453804
+
+The laptop verified Node 24.22.3, the checkout and migration hashes. It stopped after announcing the CLI download. The old combined message cannot identify the exact failure. A read-only hosted history check still showed the four baseline migrations. No production change or Pages upload occurred in this attempt.
+
+The runner now uses Windows curl for the official Supabase CLI 2.84.2 archive, checks its pinned SHA-256 before extracting only supabase.exe and reports separate download, integrity, extraction, version, login and project-selection stages. Certificate and digest failures stop the run. The temporary Node process uses system trust and environment proxy support. On Windows, `node scripts/ship.mjs --check-tools` verifies the checkout, Supabase CLI and Wrangler 4.173.1 without account login, project access, secrets or deployment. Only `--deploy-v01` can proceed to the hosted gates.
+
+In Linux tests both official Windows archives matched their pinned digests and extracted with the expected executable architecture. Corrupt archives and TLS failures were rejected. Lint, TypeScript, the production build and 36 local tests passed with three environment skips. See Actions on the branch head for CI. No approved app, dependency or migration contents changed. The remaining deployment needs the prepared laptop, encrypted backup and a separate escrow passphrase. After any stop inspect the stage and hosted history before another attempt. Do not repeat a database push after migration.
+
 ### Resume and release checks
 
 1. Check out `test/careeros-v01` and inspect `git status -sb`, `git diff 7bd4b84...HEAD` and `git diff --check 7bd4b84...HEAD`.
