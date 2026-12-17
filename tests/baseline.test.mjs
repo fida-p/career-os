@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { openSnapshot, reviewedSchema, seal, snapshotQuery, tables } from '../scripts/baseline-backup.mjs'
-import { encryptKey, decryptKey, fingerprint } from '../scripts/ship.mjs'
+import { baselineDigest, compareSource, encryptKey, decryptKey, fingerprint } from '../scripts/ship.mjs'
 
 const schema = reviewedSchema()
 const password = randomBytes(32).toString('hex')
@@ -174,4 +174,45 @@ test('production postflight checks all versions, historical digest and RPC grant
   assert.equal(lines.length, 4)
   assert.equal(lines[0], lines[1])
   assert.deepEqual(lines.slice(2), ['t', 'f'])
+})
+
+test('backup gate separates authentication from schema without exposing decrypted data', () => {
+  const data = Object.fromEntries(tables.map(t => [t, []]))
+  data[tables[0]].push({ user_id: owner })
+  const payload = JSON.stringify(data)
+  const digest = createHash('sha256').update(payload).digest('hex')
+  const bytes = seal([{ payload, digest }], schema, password)
+  const stages = []
+  const report = label => stages.push(label)
+  assert.throws(() => baselineDigest(bytes, 'incorrect', schema, report))
+  assert.match(stages.at(-1), /^backup unlock or integrity/)
+  assert.throws(() => baselineDigest(bytes, password, [], report))
+  assert.equal(stages.at(-1), 'backup schema mismatch')
+  assert.equal(baselineDigest(bytes, password, schema, report), digest)
+  for (const value of [owner, password, digest]) assert.ok(!stages.join(' ').includes(value))
+})
+
+test('fingerprint gate distinguishes query failures, invalid digests and changed data without retries', () => {
+  const expected = randomBytes(32).toString('hex')
+  for (const phase of ['initial', 'final', 'postflight']) {
+    const stages = []
+    const report = label => stages.push(label)
+    let calls = 0
+    const query = () => { calls++; throw Error('private information') }
+    assert.throws(() => compareSource(query, expected, phase, report))
+    assert.equal(calls, 1)
+    assert.equal(stages.at(-1), phase + ' live fingerprint query')
+    for (const digest of [null, 1, 'invalid', [expected]]) {
+      assert.throws(() => compareSource(() => ({ digest }), expected, phase, report))
+      assert.equal(stages.at(-1), phase + ' live fingerprint format')
+    }
+    assert.throws(() => compareSource(() => ({ digest: 'a'.repeat(64) }), expected, phase, report))
+    assert.equal(stages.at(-1), phase + ' live data mismatch (preserve the backup)')
+    compareSource(sql => {
+      assert.equal(sql, fingerprint())
+      return { digest: expected }
+    }, expected, phase, report)
+    assert.ok(!stages.join(' ').includes(expected))
+    assert.ok(!stages.join(' ').includes('private information'))
+  }
 })

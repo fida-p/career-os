@@ -181,6 +181,14 @@ The operator now distinguishes local configuration, Auth connectivity, Auth poli
 
 Local lint on the modified scripts and tests, production build and 44 tests passed with three environment skips. Check CI for full results. The existing prepared laptop should continue with the updated runner and `--deploy-v01` using its verified backup. Review any stop against the current hosted history before another attempt. No production upgrade, escrow, publication or final owner verification was confirmed at this checkpoint.
 
+### Backup authentication and source comparison stop at 3e4081a
+
+The prepared Windows run passed the hosted checks, build and link, then stopped at a combined backup gate before escrow or migration. A separate read-only check confirmed the four original versions and returned `careeros_baseline_ok`. This does not prove the laptop file can be unlocked or matches the live data. The original failure could have occurred during input, file access, decryption, validation, SQL execution or comparison. Preserve all encrypted files. Never assume a typo or replace a snapshot to clear a mismatch.
+
+The runner identifies the selected baseline filename locally and separates file reads, hidden input, authenticated decryption and integrity, schema, query, digest format and data comparison. The initial, final and postflight comparisons still require exact equality. No new retries, SQL, migrations, app changes or credential storage. For a standalone read-only check on the prepared Windows checkout use `node scripts/ship.mjs --check-backup`. It verifies the existing project, hosted restrictions, backup and four-version baseline against the source, then exits before escrow, Cloudflare or migration. The approved existing-backup deployment mode also enforces backup validation before requesting the separate escrow passphrase. Stop on any failure and share only its stage. Follow [the final checks](finish-v01.md#3-after-hosting-verified) after verified publication.
+
+Changed-file lint, the production build and 46 local tests passed. Three database tests require pg_virtualenv and were skipped locally. An isolated rehearsal with synthetic encrypted data and mock CLI, project and prompt verified one baseline query, one digest comparison and exit without escrow, push or publication. See Actions for full CI. The laptop backup, upgrade, escrow, hosting, Auth URLs and owner sessions remain unconfirmed for this release attempt.
+
 ### Resume and release checks
 
 1. Check out `test/careeros-v01` and inspect `git status -sb`, `git diff 7bd4b84...HEAD` and `git diff --check 7bd4b84...HEAD`.

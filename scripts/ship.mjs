@@ -234,6 +234,26 @@ export async function selectBaseline(folder, create) {
   return after.at(-1)
 }
 
+// Report only fixed labels. Never print decryption errors, query output or digests.
+function setStage(label) { stage = label }
+
+export function baselineDigest(bytes, password, schema, report = setStage) {
+  report('backup unlock or integrity (check the saved baseline passphrase and encrypted file)')
+  const archive = openSnapshot(bytes, password)
+  report('backup schema mismatch')
+  requireSafe(JSON.stringify(archive.schema) === JSON.stringify(schema))
+  return archive.rows[0].digest
+}
+
+export function compareSource(query, expected, phase, report = setStage) {
+  report(phase + ' live fingerprint query')
+  const digest = query(fingerprint())?.digest
+  report(phase + ' live fingerprint format')
+  requireSafe(typeof digest === 'string' && /^[a-f0-9]{64}$/.test(digest))
+  report(phase + ' live data mismatch (preserve the backup)')
+  requireSafe(digest === expected)
+}
+
 export function pagesOrigin(input) {
   requireSafe(typeof input === 'string' && /^https:\/\/career-os-[a-f0-9]{10}(-[a-z0-9]+)?\.pages\.dev\/?$/.test(input))
   return new URL(input).origin
@@ -293,10 +313,14 @@ async function release(mode) {
     const cli = (...args) => runCli(binary, dir, args)
     requireSafe(cli('--version').stdout.trim() === '2.84.2')
     console.log('Supabase CLI 2.84.2 verified.')
-    const tools = installWrangler(mkdtempSync(join(dir, 'pages-')))
-    console.log('Wrangler 4.173.1 verified.')
+    const checkOnly = mode === '--check-backup'
     const fresh = mode === '--deploy-v01-fresh-backup'
-    if (!fresh && mode !== '--deploy-v01') return
+    let tools
+    if (!checkOnly) {
+      tools = installWrangler(mkdtempSync(join(dir, 'pages-')))
+      console.log('Wrangler 4.173.1 verified.')
+      if (!fresh && mode !== '--deploy-v01') return
+    }
     stage = 'Supabase project listing'
     const list = () => cli('projects', 'list', '--agent=no', '-o', 'json').stdout
     let raw
@@ -317,8 +341,10 @@ async function release(mode) {
     console.log('Prepared project, Auth and API restrictions verified.')
     Object.assign(process.env, config)
     const folder = join(dir, 'site')
-    stage = 'static release build'
-    await buildPages(folder)
+    if (!checkOnly) {
+      stage = 'static release build'
+      await buildPages(folder)
+    }
     stage = 'Supabase link'
     cli('init')
     const files = join(dir, 'supabase/migrations')
@@ -353,14 +379,24 @@ async function release(mode) {
       stage = 'new encrypted baseline snapshot and readback'
       await backup(sql => cli('db', 'query', '--linked', '--agent=no', '-o', 'json', sql).stdout, schema)
     } : undefined)
-    stage = 'backup authentication and source comparison'
+    stage = 'baseline file read'
+    const bytes = readFileSync(join(backups, latest))
+    stage = 'hidden baseline passphrase input'
     const password = await hiddenPrompt(fresh
       ? 'Unlock the NEW backup with the passphrase you just saved'
-      : 'Existing baseline backup passphrase')
-    const archive = openSnapshot(readFileSync(join(backups, latest)), password)
-    requireSafe(JSON.stringify(archive.schema) === JSON.stringify(schema))
-    const digest = archive.rows[0].digest
-    requireSafe(query(fingerprint()).digest === digest)
+      : 'Saved backup passphrase for ' + latest + ' (not escrow)')
+    const digest = baselineDigest(bytes, password, schema)
+    console.log('Backup unlocked. Integrity and reviewed schema verified.')
+    if (checkOnly) {
+      stage = 'read-only database baseline check'
+      verifyDatabase(cli, 'preflight')
+    }
+    compareSource(query, digest, 'initial')
+    console.log('Backup matches live data.')
+    if (checkOnly) {
+      console.log('Backup check complete. No migrations applied or site published.')
+      return
+    }
     stage = 'independent signing key protection'
     const escrow = join(root, 'KeyEscrow')
     mkdirSync(escrow, { recursive: true })
@@ -374,8 +410,7 @@ async function release(mode) {
     rmSync(probe)
     const publish = cloudflare(tools)
     checkPlanAndTarget('final')
-    stage = 'final backup and source comparison'
-    requireSafe(query(fingerprint()).digest === digest)
+    compareSource(query, digest, 'final')
     await checkAccess(config, 'final')
     stage = 'final linked project and migration hashes'
     checkTarget()
@@ -384,8 +419,7 @@ async function release(mode) {
     cli('db', 'push', '--linked', '--yes')
     stage = 'postflight (do not rerun the migration command)'
     verifyDatabase(cli, 'postflight')
-    stage = 'historical data check (do not rerun the migration command)'
-    requireSafe(query(fingerprint()).digest === digest)
+    compareSource(query, digest, 'postflight (do not rerun deployment)')
     console.log('All 11 versions, RLS, RPC grants, owner and historical data verified.')
     stage = 'signing key escrow'
     const secret = query("select encode(secret,'hex') as material from careeros_private.backup_keys where purpose='sign'").material
@@ -404,7 +438,7 @@ async function release(mode) {
 }
 
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
-  const allowed = ['--deploy-v01', '--deploy-v01-fresh-backup', '--check-checkout', '--check-tools']
+  const allowed = ['--deploy-v01', '--deploy-v01-fresh-backup', '--check-checkout', '--check-tools', '--check-backup']
   const pagesCheck = process.argv.length === 4 && process.argv[2] === '--check-pages'
   if (!pagesCheck && (process.argv.length !== 3 || !allowed.includes(process.argv[2]))) {
     console.error('No release requested.')
