@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { downloadRuntime, preparedConfig, runtimeReady, verifyRuntime, verifySite } from '../scripts/ship.mjs'
+import { downloadRuntime, pagesOrigin, preparedConfig, runtimeReady, selectBaseline, verifyRuntime, verifySite } from '../scripts/ship.mjs'
 import { buildPages, publicConfig, scopeHeaders } from '../scripts/pages.mjs'
 import { checkHosted, checkPlan, installWindowsCLI, selectProject } from '../scripts/preflight.mjs'
 
@@ -194,5 +194,43 @@ test('Windows CLI network fallback isolates partial downloads and still enforces
     assert.equal(read(join(folder, 'alternate.tar.gz')), 'corrupt')
   } finally {
     rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('fresh release requires exactly one new snapshot and preserves the old one', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'careeros-archives-'))
+  const write = n => writeFileSync(join(folder, 'baseline-' + n + '.careeros.enc'), 'fixture' + n, { flag: 'wx' })
+  try {
+    await assert.rejects(selectBaseline(folder))
+    write(10)
+    writeFileSync(join(folder, 'unrelated.txt'), 'ignored')
+    assert.equal(await selectBaseline(folder), 'baseline-10.careeros.enc')
+    await assert.rejects(selectBaseline(folder, () => { throw Error('preflight failed') }), /preflight failed/)
+    await assert.rejects(selectBaseline(folder, () => {}))
+    assert.equal(await selectBaseline(folder, () => write(12)), 'baseline-12.careeros.enc')
+    assert.equal(read(join(folder, 'baseline-10.careeros.enc')), 'fixture10')
+    await assert.rejects(selectBaseline(folder, () => write(11)))
+    await assert.rejects(selectBaseline(folder, () => { write(13); write(14) }))
+  } finally {
+    rmSync(folder, { recursive: true, force: true })
+  }
+})
+
+test('read-only Pages verification accepts only a production CareerOS origin', () => {
+  const host = 'career-os-12345abcde.pages.dev'
+  assert.equal(pagesOrigin('https://' + host + '/'), 'https://' + host)
+  for (const invalid of ['http://' + host, 'https://preview.' + host, 'https://' + host + '.invalid',
+    'https://other.pages.dev', 'https://' + host + '/path', 'https://user@' + host, undefined]) {
+    assert.throws(() => pagesOrigin(invalid))
+  }
+})
+
+test('deployment and verification options cannot be combined or passed a passphrase', () => {
+  for (const args of [['--check-pages'], ['--deploy-v01-fresh-backup', '--check-tools'],
+    ['--deploy-v01', 'synthetic-value'], ['--check-pages', 'site', '--deploy-v01']]) {
+    const result = spawnSync(process.execPath, ['scripts/ship.mjs', ...args], { encoding: 'utf8' })
+    assert.equal(result.status, 1)
+    assert.equal(result.stderr.trim(), 'No release requested.')
+    assert.equal(result.stdout, '')
   }
 })

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { delimiter, dirname, join, resolve } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
-import { reviewedSchema, hiddenPrompt, openSnapshot, snapshotQuery } from './baseline-backup.mjs'
+import { backup, reviewedSchema, hiddenPrompt, openSnapshot, snapshotQuery } from './baseline-backup.mjs'
 import { checkHosted, checkPlan, curlArchive, executable, runCli, selectProject, transportFailure } from './preflight.mjs'
 import { buildPages, publicConfig } from './pages.mjs'
 
@@ -210,13 +210,42 @@ function checkout() {
   stage = 'approved commit missing from local history'
   git('cat-file', '-e', approved + '^{commit}')
   stage = 'approved application comparison'
-  git('diff', '--exit-code', approved, 'HEAD', '--', 'src', 'public', 'supabase', 'index.html',
+  git('diff', '--exit-code', approved, 'HEAD', '--', 'src', 'public', 'schemas', 'supabase', 'index.html',
     'vite.config.ts', 'package.json', 'package-lock.json', 'scripts/pages.mjs',
     'scripts/preflight.sql', 'scripts/baseline-backup.mjs')
   stage = 'migration names, order or contents'
   const schema = reviewedSchema()
   stage = 'temporary release directory'
   return { schema, dir: mkdtempSync(join(tmpdir(), 'careeros-rollout-')) }
+}
+
+// Never fall back to an older file if a fresh snapshot was requested.
+export async function selectBaseline(folder, create) {
+  const files = () => existsSync(folder)
+    ? readdirSync(folder).filter(n => /^baseline-\d+\.careeros\.enc$/.test(n)).sort()
+    : []
+  const before = files()
+  if (!create) {
+    requireSafe(before.length)
+    return before.at(-1)
+  }
+  await create()
+  const after = files()
+  requireSafe(after.length === before.length + 1 && before.every((n, i) => after[i] === n))
+  return after.at(-1)
+}
+
+export function pagesOrigin(input) {
+  requireSafe(typeof input === 'string' && /^https:\/\/career-os-[a-f0-9]{10}(-[a-z0-9]+)?\.pages\.dev\/?$/.test(input))
+  return new URL(input).origin
+}
+
+async function checkPublished(site, folder, config) {
+  stage = 'hosted bytes, security headers and Auth'
+  await verifySite(site, folder, config.VITE_SUPABASE_URL)
+  await checkHosted(config)
+  console.log('Hosting verified. Use this exact HTTPS origin for Auth Site URL and allowed redirects.')
+  console.log('https://supabase.com/dashboard/project/' + new URL(config.VITE_SUPABASE_URL).hostname.split('.')[0] + '/auth/url-configuration')
 }
 
 async function release(mode) {
@@ -231,6 +260,19 @@ async function release(mode) {
   try {
     console.log('Node, Git, approved application and migration hashes verified.')
     if (mode === '--check-checkout') return
+    if (mode === '--check-pages') {
+      stage = 'published URL and local configuration'
+      const site = pagesOrigin(process.argv[3])
+      const ref = read('dist/_headers').match(/https:\/\/([a-z0-9]{20})\.supabase\.co/)?.[1]
+      requireSafe(ref)
+      const config = preparedConfig('dist', ref)
+      Object.assign(process.env, config)
+      const folder = join(dir, 'site')
+      stage = 'local verification build'
+      await buildPages(folder)
+      await checkPublished(site, folder, config)
+      return
+    }
     stage = 'Supabase CLI discovery'
     const binary = await executable(dir, value => { stage = value })
     stage = 'Supabase CLI version check'
@@ -239,7 +281,8 @@ async function release(mode) {
     console.log('Supabase CLI 2.84.2 verified.')
     const tools = installWrangler(mkdtempSync(join(dir, 'pages-')))
     console.log('Wrangler 4.173.1 verified.')
-    if (mode !== '--deploy-v01') return
+    const fresh = mode === '--deploy-v01-fresh-backup'
+    if (!fresh && mode !== '--deploy-v01') return
     stage = 'Supabase project listing'
     const list = () => cli('projects', 'list', '--agent=no', '-o', 'json').stdout
     let raw
@@ -276,12 +319,26 @@ async function release(mode) {
       requireSafe(Array.isArray(x) && x.length === 1)
       return x[0]
     }
-    stage = 'backup authentication and source comparison'
+    const checkPlanAndTarget = () => {
+      checkTarget()
+      requireSafe(query(read('scripts/preflight.sql')).result === 'careeros_baseline_ok')
+      const plan = cli('db', 'push', '--linked', '--dry-run')
+      checkPlan(plan.stdout + '\n' + plan.stderr)
+    }
     const root = join(process.env.LOCALAPPDATA, 'CareerOS')
     const backups = join(root, 'Backups')
-    const latest = readdirSync(backups).filter(n => /^baseline-\d+\.careeros\.enc$/.test(n)).sort().at(-1)
-    requireSafe(latest)
-    const password = await hiddenPrompt('Existing baseline backup passphrase')
+    stage = 'baseline archive selection'
+    const latest = await selectBaseline(backups, fresh ? async () => {
+      stage = 'four-version baseline and exact dry run before backup'
+      checkPlanAndTarget()
+      console.log('Baseline and seven-file dry run verified. No migrations applied.')
+      stage = 'new encrypted baseline snapshot and readback'
+      await backup(sql => cli('db', 'query', '--linked', '--agent=no', '-o', 'json', sql).stdout, schema)
+    } : undefined)
+    stage = 'backup authentication and source comparison'
+    const password = await hiddenPrompt(fresh
+      ? 'Unlock the NEW backup with the passphrase you just saved'
+      : 'Existing baseline backup passphrase')
     const archive = openSnapshot(readFileSync(join(backups, latest)), password)
     requireSafe(JSON.stringify(archive.schema) === JSON.stringify(schema))
     const digest = archive.rows[0].digest
@@ -299,10 +356,7 @@ async function release(mode) {
     rmSync(probe)
     const publish = cloudflare(tools)
     stage = 'last preflight and exact dry run'
-    checkTarget()
-    requireSafe(query(read('scripts/preflight.sql')).result === 'careeros_baseline_ok')
-    const plan = cli('db', 'push', '--linked', '--dry-run')
-    checkPlan(plan.stdout + '\n' + plan.stderr)
+    checkPlanAndTarget()
     requireSafe(query(fingerprint()).digest === digest)
     await checkHosted(config)
     checkTarget()
@@ -322,19 +376,17 @@ async function release(mode) {
     stage = 'Pages Direct Upload'
     const site = publish(folder)
     console.log('Published site ' + site)
-    stage = 'hosted bytes, security headers and Auth'
     await wait(5000)
-    await verifySite(site, folder, config.VITE_SUPABASE_URL)
-    await checkHosted(config)
-    console.log('Hosting verified. Use this exact HTTPS origin for Auth Site URL and allowed redirects.')
-    console.log('https://supabase.com/dashboard/project/' + ref + '/auth/url-configuration')
+    await checkPublished(site, folder, config)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
 }
 
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
-  if (process.argv.length !== 3 || !['--deploy-v01', '--check-checkout', '--check-tools'].includes(process.argv[2])) {
+  const allowed = ['--deploy-v01', '--deploy-v01-fresh-backup', '--check-checkout', '--check-tools']
+  const pagesCheck = process.argv.length === 4 && process.argv[2] === '--check-pages'
+  if (!pagesCheck && (process.argv.length !== 3 || !allowed.includes(process.argv[2]))) {
     console.error('No release requested.')
     process.exitCode = 1
   } else {
