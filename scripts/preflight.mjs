@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, writeFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { setTimeout as wait } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 import { loadEnv } from 'vite'
 import { buildPages, publicConfig } from './pages.mjs'
@@ -25,25 +26,49 @@ export function selectProject(projects) {
   return matches[0].id
 }
 
-export async function checkHosted(env, get = fetch) {
+// Only retry a read-only GET that failed before receiving a response.
+// Never retry an HTTP denial, TLS validation failure, redirect or failed policy check.
+const transient = new Set(['EAI_AGAIN', 'ETIMEDOUT', 'ECONNRESET', 'ENETUNREACH',
+  'EHOSTUNREACH', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_SOCKET'])
+
+export async function checkHosted(env, get = fetch, report = () => {}) {
   const { origin, key } = publicConfig(env)
-  const read = (path, extra = {}) => get(origin + path, {
-    headers: { apikey: key, ...extra }, redirect: 'error', signal: AbortSignal.timeout(15000),
-  })
-  const auth = await read('/auth/v1/settings')
+  const read = async (label, path, extra = {}) => {
+    for (let attempt = 0; ; attempt++) {
+      report(label + ' connection')
+      let response
+      try {
+        response = await get(origin + path, {
+          headers: { apikey: key, ...extra }, redirect: 'error', signal: AbortSignal.timeout(30000),
+        })
+      } catch (error) {
+        const code = error?.name === 'TimeoutError' ? 'ETIMEDOUT' : error?.cause?.code
+        const retryable = transient.has(code)
+        report(label + (retryable ? ' (' + code + ')' : ' connection or TLS'))
+        if (!retryable || attempt !== 0) throw Error('Hosted connection failed. Check the network and TLS.')
+        console.log('Connection interrupted. Retrying one read-only ' + label + ' request.')
+        await wait(1000)
+        continue
+      }
+      report(label + ' (HTTP ' + response.status + ')')
+      return response
+    }
+  }
+  const auth = await read('Auth settings', '/auth/v1/settings')
   if (!auth.ok) throw Error('Check the publishable key and Auth endpoint.')
   const settings = await auth.json()
+  report('closed signup and email-only login policy')
   if (settings.disable_signup !== true || settings.external?.anonymous_users !== false ||
       settings.external?.email !== true || settings.saml_enabled === true ||
       settings.passkeys_enabled === true || Object.entries(settings.external).some(
         ([provider, active]) => provider !== 'email' && active === true,
       )) throw Error('Verify closed signup, disabled anonymous login and email-only sign-in.')
   const profiles = '/rest/v1/profiles?select=user_id&limit=0'
-  const anon = await read(profiles)
+  const anon = await read('anonymous profile denial', profiles)
   if (![401, 403].includes(anon.status) || (await anon.json()).code !== '42501') {
     throw Error('Expected anonymous profile access to be denied by PostgreSQL.')
   }
-  const privateSchema = await read(profiles, { 'Accept-Profile': 'careeros_private' })
+  const privateSchema = await read('private schema exclusion', profiles, { 'Accept-Profile': 'careeros_private' })
   if (privateSchema.status !== 406 || (await privateSchema.json()).code !== 'PGRST106') {
     throw Error('Unable to confirm that careeros_private is excluded from the Data API.')
   }

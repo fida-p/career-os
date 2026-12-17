@@ -276,3 +276,52 @@ test('preflight and postflight use linked SQL files and fail closed on unexpecte
   }
   assert.throws(() => verifyDatabase(assert.fail, '../unapproved'), /gate failed/)
 })
+
+test('hosted checks retry one interrupted GET with a fresh timeout and unchanged restrictions', async () => {
+  const ok = responses()
+  const signals = []
+  const stages = []
+  await checkHosted(env, async (url, options) => {
+    assert.equal(options.redirect, 'error')
+    assert.equal(options.method ?? 'GET', 'GET')
+    signals.push(options.signal)
+    if (signals.length === 1) throw new DOMException('synthetic', 'TimeoutError')
+    return ok(url, options)
+  }, label => stages.push(label))
+  assert.equal(signals.length, 4)
+  assert.notEqual(signals[0], signals[1])
+  assert.ok(stages.includes('Auth settings (ETIMEDOUT)'))
+  assert.equal(stages.at(-1), 'private schema exclusion (HTTP 406)')
+})
+
+test('connection retries are bounded and do not print a private error or run on TLS failures', async () => {
+  for (const [code, attempts] of [['UND_ERR_CONNECT_TIMEOUT', 2], ['CERT_HAS_EXPIRED', 1], ['unexpected', 1]]) {
+    let calls = 0
+    const stages = []
+    await assert.rejects(checkHosted(env, async () => {
+      calls++
+      throw new TypeError('private message', { cause: { code } })
+    }, label => stages.push(label)), /Hosted connection failed/)
+    assert.equal(calls, attempts)
+    assert.ok(!stages.join(' ').includes('private message'))
+    assert.ok(!stages.join(' ').includes(env.VITE_SUPABASE_PUBLISHABLE_KEY))
+  }
+})
+
+test('hosted checks identify the rejected step without retrying a response or a policy failure', async () => {
+  for (const [get, count, label] of [
+    [async () => new Response('', { status: 503 }), 1, 'Auth settings (HTTP 503)'],
+    [responses({ ...closed, disable_signup: false }), 1, 'closed signup and email-only login policy'],
+    [responses(closed, 200), 2, 'anonymous profile denial (HTTP 200)'],
+    [responses(closed, 401, 200), 3, 'private schema exclusion (HTTP 200)'],
+  ]) {
+    const stages = []
+    let calls = 0
+    await assert.rejects(checkHosted(env, (...args) => {
+      calls++
+      return get(...args)
+    }, value => stages.push(value)))
+    assert.equal(calls, count)
+    assert.equal(stages.at(-1), label)
+  }
+})

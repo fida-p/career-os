@@ -239,10 +239,14 @@ export function pagesOrigin(input) {
   return new URL(input).origin
 }
 
+function checkAccess(config, phase) {
+  return checkHosted(config, fetch, label => { stage = phase + ' ' + label })
+}
+
 async function checkPublished(site, folder, config) {
-  stage = 'hosted bytes, security headers and Auth'
+  stage = 'hosted bytes and security headers'
   await verifySite(site, folder, config.VITE_SUPABASE_URL)
-  await checkHosted(config)
+  await checkAccess(config, 'post-publication')
   console.log('Hosting verified. Use this exact HTTPS origin for Auth Site URL and allowed redirects.')
   console.log('https://supabase.com/dashboard/project/' + new URL(config.VITE_SUPABASE_URL).hostname.split('.')[0] + '/auth/url-configuration')
 }
@@ -307,9 +311,10 @@ async function release(mode) {
     stage = 'unique career-os project selection'
     const ref = selectProject(projects)
     console.log('Existing career-os project selected.')
-    stage = 'prepared project, Auth and private API restrictions'
+    stage = 'prepared dist origin and publishable key'
     const config = preparedConfig('dist', ref)
-    await checkHosted(config)
+    await checkAccess(config, 'preflight')
+    console.log('Prepared project, Auth and API restrictions verified.')
     Object.assign(process.env, config)
     const folder = join(dir, 'site')
     stage = 'static release build'
@@ -371,8 +376,7 @@ async function release(mode) {
     checkPlanAndTarget('final')
     stage = 'final backup and source comparison'
     requireSafe(query(fingerprint()).digest === digest)
-    stage = 'final Auth and API restrictions'
-    await checkHosted(config)
+    await checkAccess(config, 'final')
     stage = 'final linked project and migration hashes'
     checkTarget()
     console.log('Backup matches. Applying the seven reviewed migrations.')

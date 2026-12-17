@@ -173,6 +173,14 @@ On isolated PostgreSQL 17.12 with TLS and synthetic data, the real CLI rejected 
 
 Use the updated runner with `node scripts/ship.mjs --deploy-v01` once in the prepared checkout with the existing verified backup. Stop and review any failure, including actual live history, before continuing. Never repeat a push after a partial deployment. After hosting verification, follow [the final Auth and owner checks](finish-v01.md#3-after-hosting-verified). Do not run the fresh-backup block for an already prepared release.
 
+### Prepared project and hosted checks stop at 45846bf
+
+The prepared laptop stopped after project selection and before the backup prompt or database push. This stage grouped the local build configuration with three network requests, so the exact laptop failure remains unknown. A read-only production check showed the four baseline versions, `careeros_baseline_ok`, email-only Auth with signup closed, anonymous access denied (401 / 42501), and private schema exclusion (406 / PGRST106). Both the original and revised hosted checks passed from the review environment. No hosted settings changed.
+
+The operator now distinguishes local configuration, Auth connectivity, Auth policy, anonymous denial and private schema checks at each phase. Each GET has a 30-second timeout and may retry once after a recognized transient connection failure before a response. HTTP responses, redirects, TLS validation failures, policy mismatches and all database and publication operations have no new retries. Only controlled labels and HTTP status or allowlisted connection codes reach the stage message. No URL, API key or response body is needed in a report.
+
+Local lint on the modified scripts and tests, production build and 44 tests passed with three environment skips. Check CI for full results. The existing prepared laptop should continue with the updated runner and `--deploy-v01` using its verified backup. Review any stop against the current hosted history before another attempt. No production upgrade, escrow, publication or final owner verification was confirmed at this checkpoint.
+
 ### Resume and release checks
 
 1. Check out `test/careeros-v01` and inspect `git status -sb`, `git diff 7bd4b84...HEAD` and `git diff --check 7bd4b84...HEAD`.
