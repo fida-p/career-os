@@ -247,6 +247,17 @@ async function checkPublished(site, folder, config) {
   console.log('https://supabase.com/dashboard/project/' + new URL(config.VITE_SUPABASE_URL).hostname.split('.')[0] + '/auth/url-configuration')
 }
 
+// Both reviewed files begin with SQL comments. A positional argument starting
+// with "--" is parsed as a CLI option, so always use an absolute file path.
+export function verifyDatabase(cli, phase) {
+  requireSafe(phase === 'preflight' || phase === 'postflight')
+  const file = resolve('scripts', phase + '.sql')
+  const rows = JSON.parse(cli('db', 'query', '--linked', '--agent=no', '--file', file, '-o', 'json').stdout)
+  requireSafe(Array.isArray(rows) && rows.length === 1)
+  if (phase === 'preflight') requireSafe(rows[0]?.result === 'careeros_baseline_ok')
+  else requireSafe(rows[0]?.verified === true)
+}
+
 async function release(mode) {
   if (mode !== '--check-checkout') requireSafe(process.platform === 'win32')
   if (process.platform === 'win32') {
@@ -318,18 +329,21 @@ async function release(mode) {
       requireSafe(Array.isArray(x) && x.length === 1)
       return x[0]
     }
-    const checkPlanAndTarget = () => {
+    const checkPlanAndTarget = when => {
+      stage = when + ' project and migration hashes'
       checkTarget()
-      requireSafe(query(read('scripts/preflight.sql')).result === 'careeros_baseline_ok')
+      stage = when + ' database baseline check'
+      verifyDatabase(cli, 'preflight')
+      stage = when + ' migration dry run'
       const plan = cli('db', 'push', '--linked', '--dry-run')
+      stage = when + ' migration plan comparison'
       checkPlan(plan.stdout + '\n' + plan.stderr)
     }
     const root = join(process.env.LOCALAPPDATA, 'CareerOS')
     const backups = join(root, 'Backups')
     stage = 'baseline archive selection'
     const latest = await selectBaseline(backups, fresh ? async () => {
-      stage = 'four-version baseline and exact dry run before backup'
-      checkPlanAndTarget()
+      checkPlanAndTarget('pre-backup')
       console.log('Baseline and seven-file dry run verified. No migrations applied.')
       stage = 'new encrypted baseline snapshot and readback'
       await backup(sql => cli('db', 'query', '--linked', '--agent=no', '-o', 'json', sql).stdout, schema)
@@ -354,16 +368,19 @@ async function release(mode) {
     requireSafe(decryptKey(readFileSync(probe), keyPassword) === trial)
     rmSync(probe)
     const publish = cloudflare(tools)
-    stage = 'last preflight and exact dry run'
-    checkPlanAndTarget()
+    checkPlanAndTarget('final')
+    stage = 'final backup and source comparison'
     requireSafe(query(fingerprint()).digest === digest)
+    stage = 'final Auth and API restrictions'
     await checkHosted(config)
+    stage = 'final linked project and migration hashes'
     checkTarget()
     console.log('Backup matches. Applying the seven reviewed migrations.')
     stage = 'database deployment (inspect history before any retry)'
     cli('db', 'push', '--linked', '--yes')
     stage = 'postflight (do not rerun the migration command)'
-    requireSafe(query(read('scripts/postflight.sql')).verified === true)
+    verifyDatabase(cli, 'postflight')
+    stage = 'historical data check (do not rerun the migration command)'
     requireSafe(query(fingerprint()).digest === digest)
     console.log('All 11 versions, RLS, RPC grants, owner and historical data verified.')
     stage = 'signing key escrow'

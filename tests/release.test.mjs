@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import test from 'node:test'
-import { downloadRuntime, pagesOrigin, preparedConfig, runtimeReady, selectBaseline, verifyRuntime, verifySite } from '../scripts/ship.mjs'
+import { downloadRuntime, pagesOrigin, preparedConfig, runtimeReady, selectBaseline, verifyDatabase, verifyRuntime, verifySite } from '../scripts/ship.mjs'
 import { buildPages, publicConfig, scopeHeaders } from '../scripts/pages.mjs'
 import { checkHosted, checkPlan, installWindowsCLI, selectProject, verifiedArchive } from '../scripts/preflight.mjs'
 
@@ -256,4 +256,23 @@ test('tool cache is verified on every use and never extracts a stale or corrupt 
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
+})
+
+test('preflight and postflight use linked SQL files and fail closed on unexpected results', () => {
+  for (const phase of ['preflight', 'postflight']) {
+    const file = resolve('scripts', phase + '.sql')
+    assert.ok(read(file).startsWith('--'))
+    const run = stdout => verifyDatabase((...args) => {
+      assert.deepEqual(args, ['db', 'query', '--linked', '--agent=no', '--file', file, '-o', 'json'])
+      return { stdout }
+    }, phase)
+    const ok = phase === 'preflight' ? { result: 'careeros_baseline_ok' } : { verified: true }
+    run(JSON.stringify([ok]))
+    for (const value of [[], ok, [null], [ok, ok], [{ result: 'check_history' }],
+      [{ verified: false }], [{ verified: 'true' }]]) {
+      assert.throws(() => run(JSON.stringify(value)), /gate failed/)
+    }
+    assert.throws(() => run('invalid JSON'), SyntaxError)
+  }
+  assert.throws(() => verifyDatabase(assert.fail, '../unapproved'), /gate failed/)
 })

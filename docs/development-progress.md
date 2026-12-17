@@ -163,6 +163,16 @@ The launcher now caches the official Node 24.22.3 and Supabase CLI 2.84.2 archiv
 
 Local verification on Linux included 13 passing release tests and lint on the changed scripts and tests. A PowerShell download of the official x64 CLI matched the pinned SHA-256 in memory. Check Actions on the new head for Windows tool and database checks. No app or migration files changed. From a clean, updated prepared checkout, use `node scripts/ship.mjs --deploy-v01` once with the existing verified snapshot. It must unlock and match the source before any migration. If the tool stops, inspect actual history first. Live migration, key escrow, Pages upload, Auth URLs and owner verification remain pending.
 
+### Final preflight stop on Windows at cd6de2e
+
+The laptop reached the final preflight after the download fallback, checkout, backup unlock and source match, escrow storage probe and Cloudflare account checks. A separate read-only check found the four original migration versions and returned `careeros_baseline_ok`. The affected run stopped before the production database push. No migration, real signing key escrow, publication, Auth URL configuration or owner session verification has been confirmed.
+
+Reproduced an argument handling defect with the pinned Supabase CLI 2.84.2. The deployment runner supplied the full preflight and postflight SQL as positional arguments. Both files start with `--` comments that the CLI rejected as unknown flags. The combined stop message could not distinguish the failure from a changed plan. The corrected runner uses an absolute `--file` argument for both checks, retains strict single-row result validation and identifies individual stop stages. No SQL, app, migration, backup or credential code changed. The earlier simulated CLI did not parse flags, so it missed this defect.
+
+On isolated PostgreSQL 17.12 with TLS and synthetic data, the real CLI rejected both old calls. The new calls passed. A full local CLI rehearsal verified the encrypted snapshot, exact seven-file dry run, seven-file push, postflight, all eleven versions, historical digest and signing key encryption. The upgraded database failed the four-version preflight as expected. The local suite passed 41 tests with three environment skips. Lint on both changed JavaScript files and the production build passed. See Actions on this commit for Windows and full CI. These local tests used a loopback database in place of the hosted link.
+
+Use the updated runner with `node scripts/ship.mjs --deploy-v01` once in the prepared checkout with the existing verified backup. Stop and review any failure, including actual live history, before continuing. Never repeat a push after a partial deployment. After hosting verification, follow [the final Auth and owner checks](finish-v01.md#3-after-hosting-verified). Do not run the fresh-backup block for an already prepared release.
+
 ### Resume and release checks
 
 1. Check out `test/careeros-v01` and inspect `git status -sb`, `git diff 7bd4b84...HEAD` and `git diff --check 7bd4b84...HEAD`.
