@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { activePlan, dailyBudgets, isoWeekday, loadCapacity, localDate, minutesLabel, parseMinutes, saveCapacity, weekdays, type CapacityContext, type CapacityPlan } from './capacityData'
+import { activePlan, dailyBudgets, loadCapacity, localDate, minutesLabel, parseMinutes, saveCapacity, weekdays, type CapacityContext, type CapacityPlan } from './capacityData'
 import './Capacity.css'
 
 type Loaded = Awaited<ReturnType<typeof loadCapacity>>
@@ -81,25 +81,4 @@ export function CapacitySettings({ client, userId }: CapacityContext) {
       {feedback && <p className="settings-success" role="status">{data ? 'Capacity plan saved.' : feedback}</p>}
     </>}
   </section>
-}
-
-export function TodayCapacity({ client, userId }: CapacityContext) {
-  const { result, reload } = useCapacity({ client, userId })
-  const now = useClock()
-  const data = result?.data
-  const today = dateFor(data?.timezone ?? null, now)
-  const plan = data && today ? activePlan(data.plans, today) : undefined
-  const budgets = plan ? dailyBudgets(plan) : null
-  const complete = budgets !== null && budgets.every(n => n !== null)
-  const daily = today && complete ? budgets[isoWeekday(today) - 1] : null
-  const ceiling = plan && complete ? Math.min(plan.weekly_capacity_minutes, budgets.reduce<number>((sum, n) => sum + (n ?? 0), 0)) : null
-  return <>
-    {!result ? <p role="status">Loading availability…</p> : !data ? <><p role="alert">Could not load availability.</p><button className="button" onClick={reload}>Retry</button></> : <>
-      <div className="capacity-value">{daily === null ? '—' : minutesLabel(daily)}</div>
-      <p className="muted capacity-note">{!today ? 'Set your profile timezone' : !plan ? 'No effective plan for today' : !complete ? 'Daily budgets incomplete' : 'Configured daily budget'}</p>
-      <dl className="metrics"><div><dt>Weekly ceiling</dt><dd>{ceiling === null ? 'Not set' : minutesLabel(ceiling)}</dd></div><div><dt>Planned</dt><dd>Not recorded</dd></div><div><dt>Actual</dt><dd>Not recorded</dd></div><div><dt>Unallocated</dt><dd>—</dd></div></dl>
-      <p className="panel-note">{today ? `${today} · ${data.timezone}. ` : ''}Remaining weekly time is not calculated until study tracking is connected.</p>
-      <a href="#settings">Manage availability</a>
-    </>}
-  </>
 }

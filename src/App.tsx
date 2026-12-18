@@ -1,14 +1,26 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import './App.css'
 import AuthGate from './AuthGate'
 import Settings from './Settings'
-import { TodayCapacity } from './Capacity'
+import Today from './today/Today'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
-type Page = 'today' | 'settings'
+const Roadmaps = lazy(() => import('./roadmaps/Roadmaps'))
+
+const Planner = lazy(() => import('./planner/Planner'))
+const Learn = lazy(() => import('./learning/Learn'))
+const Review = lazy(() => import('./learning/Review'))
+const Courses = lazy(() => import('./courses/Courses'))
+
+type Page = 'today' | 'settings' | 'plan' | 'learn' | 'review'
+function readRoute() {
+  const route = window.location.hash.slice(1)
+  return route || 'today'
+}
+
 
 type Theme = 'light' | 'dark' | 'system'
-type IconName = 'brand' | 'today' | 'plan' | 'learn' | 'review' | 'settings' | 'target' | 'plus' | 'arrow' | 'clock' | 'sun' | 'moon' | 'monitor'
+type IconName = 'brand' | 'today' | 'plan' | 'learn' | 'review' | 'settings' | 'sun' | 'moon' | 'monitor'
 
 const icons: Record<IconName, ReactNode> = {
   brand: <><path d="m3 7 9-4 9 4-9 4-9-4Z"/><path d="m3 12 9 4 9-4M3 17l9 4 9-4"/></>,
@@ -17,10 +29,6 @@ const icons: Record<IconName, ReactNode> = {
   learn: <path d="M12 5c-3-2-6-2-9-1v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-3-1-6-1-9 1v15"/>,
   review: <><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5 9a8 8 0 0 1 13-4l2 2M19 15a8 8 0 0 1-13 4l-2-2"/></>,
   settings: <><circle cx="12" cy="12" r="3"/><path d="M12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4M5.6 18.4 7 17m10-10 1.4-1.4"/><circle cx="12" cy="12" r="7"/></>,
-  target: <><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></>,
-  plus: <path d="M12 5v14M5 12h14"/>,
-  arrow: <path d="M5 12h14m-6-6 6 6-6 6"/>,
-  clock: <><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></>,
   sun: <><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></>,
   moon: <path d="M20 15.5A9 9 0 0 1 8.5 4 9 9 0 1 0 20 15.5Z"/>,
   monitor: <><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/></>,
@@ -51,12 +59,12 @@ function useTheme() {
   return { theme, setTheme }
 }
 
-const destinations: { label: string; icon: IconName; available: boolean }[] = [
-  { label: 'Today', icon: 'today', available: true },
-  { label: 'Plan', icon: 'plan', available: false },
-  { label: 'Learn', icon: 'learn', available: false },
-  { label: 'Review', icon: 'review', available: false },
-  { label: 'Settings', icon: 'settings', available: true },
+const destinations: { label: string; icon: Page }[] = [
+  { label: 'Today', icon: 'today' },
+  { label: 'Plan', icon: 'plan' },
+  { label: 'Learn', icon: 'learn' },
+  { label: 'Review', icon: 'review' },
+  { label: 'Settings', icon: 'settings' },
 ]
 
 function Brand() {
@@ -65,10 +73,8 @@ function Brand() {
 
 function Navigation({ page, mobile = false }: { page: Page; mobile?: boolean }) {
   return <nav className={mobile ? 'mobile-nav' : 'workspace-nav'} aria-label={mobile ? 'Mobile workspace' : 'Workspace'}>
-    {destinations.map(({ label, icon, available }) => available ? (
-      <a key={label} className={`nav-item${page === label.toLowerCase() ? ' active' : ''}`} href={`#${label.toLowerCase()}`} aria-current={page === label.toLowerCase() ? 'page' : undefined}><Icon name={icon}/><span className="nav-name">{label}</span></a>
-    ) : (
-      <button key={label} type="button" className="nav-item unavailable" disabled aria-label={`${label} — not implemented`} title={`${label} — not implemented`}><Icon name={icon}/><span className="nav-name">{label}</span><span className="nav-soon">Later</span></button>
+    {destinations.map(({ label, icon }) => (
+      <a key={label} className={`nav-item${page === icon ? ' active' : ''}`} href={`#${icon}`} aria-current={page === icon ? 'page' : undefined}><Icon name={icon}/><span className="nav-name">{label}</span></a>
     ))}
   </nav>
 }
@@ -81,43 +87,59 @@ function ThemeControl({ theme, setTheme }: { theme: Theme; setTheme: (value: The
   return <label className="theme-control"><Icon name={theme === 'light' ? 'sun' : theme === 'dark' ? 'moon' : 'monitor'}/><span className="sr-only">Appearance</span><select value={theme} onChange={event => { const value = event.target.value; if (value === 'light' || value === 'dark' || value === 'system') setTheme(value) }}><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
 }
 
-function Section({ id, title, children, className = '', meta }: { id: string; title: string; children: ReactNode; className?: string; meta?: string }) {
-  return <section className={`section ${className}`} aria-labelledby={id}><header className="section-heading"><h2 id={id}>{title}</h2>{meta && <span className="meta">{meta}</span>}</header>{children}</section>
-}
-
-function EmptyState({ title, children }: { title: string; children: ReactNode }) {
-  return <div className="empty-state"><h3>{title}</h3><p>{children}</p></div>
-}
-
-function StudyCapacity({ client, userId }: { client: SupabaseClient; userId: string }) {
-  return <Section id="capacity-heading" title="Study capacity" className="panel capacity" meta="Today"><TodayCapacity client={client} userId={userId}/></Section>
-}
-
-function Today({ client, userId }: { client: SupabaseClient; userId: string }) {
-  const date = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })
-  return <main id="today" tabIndex={-1} className="content">
-    <header className="page-heading"><div><h1>Today</h1><p>Device date: {date}</p></div><button className="button" type="button" disabled title="Task creation is not implemented"><Icon name="plus"/> Add task</button></header>
-    <section className="next-action" aria-labelledby="next-heading"><div><div className="eyebrow"><Icon name="target"/> Up next</div><h2 id="next-heading">Your learning profile</h2><p>Manage your profile and goals. Roadmap planning will be added next.</p></div><a href="#settings" className="button primary" style={{ textDecoration: 'none' }}>Open settings <Icon name="arrow"/></a></section>
-    <div className="dashboard">
-      <Section id="plan-heading" title="Today's plan" className="plan"><EmptyState title="No tasks scheduled">Tasks will appear here when the planner is connected.</EmptyState></Section>
-      <Section id="revisions-heading" title="Due revisions" className="revisions"><EmptyState title="No revision records">Scheduled reviews will appear after learning sessions can be recorded.</EmptyState></Section>
-      <Section id="course-heading" title="Continue learning" className="panel continue"><div className="course-empty"><span className="course-icon"><Icon name="learn"/></span><div><h3>No active course</h3><p>Courses and learning activities will appear when the learning hub is connected.</p></div></div></Section>
-      <StudyCapacity client={client} userId={userId}/>
-      <Section id="deadlines-heading" title="Upcoming deadlines" className="deadlines"><EmptyState title="No deadlines recorded">Academic and learning commitments will appear here.</EmptyState></Section>
-    </div>
-    <footer className="development-note">Interface foundation · Learning records are not connected yet. Learning records are not cached locally; this browser retains the sign-in session and appearance preference.</footer>
-  </main>
-}
-
 function Workspace({ theme, setTheme, signOut, client, userId }: { theme: Theme; setTheme: (value: Theme) => void; signOut: () => void; client: SupabaseClient; userId: string }) {
-  const readPage = (): Page => window.location.hash === '#settings' ? 'settings' : 'today'
-  const [page, setPage] = useState<Page>(readPage)
+  const [route, setRoute] = useState(readRoute)
+  const page = destinations.find(d => d.icon === route.split('/')[0])?.icon ?? 'today'
+  const roadmaps = route === 'plan/roadmaps'
+  const courses = route.split('/')[1] === 'courses'
+  const title = page === 'plan' ? 'Plan' : page === 'learn' ? 'Learn' : 'Review'
   useEffect(() => {
-    const update = () => setPage(window.location.hash === '#settings' ? 'settings' : 'today')
+    const update = () => setRoute(readRoute())
     window.addEventListener('hashchange', update)
     return () => window.removeEventListener('hashchange', update)
   }, [])
-  return <div className="app-shell"><a className="skip-link" href={`#${page}`}>Skip to content</a><Sidebar page={page}/><div className="workspace"><header className="topbar"><div className="mobile-brand"><Brand/></div><div className="breadcrumb"><span>Workspace</span><span aria-hidden="true">/</span><span>{page === 'settings' ? 'Settings' : 'Today'}</span></div><div className="workspace-controls"><ThemeControl theme={theme} setTheme={setTheme}/><button type="button" className="button" onClick={signOut}>Sign out</button></div></header>{page === 'settings' ? <Settings client={client} userId={userId}/> : <Today client={client} userId={userId}/>}</div><Navigation page={page} mobile/></div>
+  useEffect(() => {
+    document.title = page[0].toUpperCase() + page.slice(1) + ' · CareerOS'
+    document.querySelector('main')?.focus({ preventScroll: true })
+    window.scrollTo(0, 0)
+  }, [route, page])
+  const context = { client, userId, route }
+  return <div className="app-shell">
+    <a className="skip-link" href={`#${route}`} onClick={event => {
+      event.preventDefault()
+      document.querySelector('main')?.focus()
+    }}>Skip to content</a>
+    <Sidebar page={page}/>
+    <div className="workspace">
+      <header className="topbar">
+        <div className="mobile-brand"><Brand/></div>
+        <div className="breadcrumb"><span>Workspace</span><span aria-hidden="true">/</span><span>{page[0].toUpperCase() + page.slice(1)}</span></div>
+        <div className="workspace-controls">
+          <ThemeControl theme={theme} setTheme={setTheme}/>
+          <button type="button" className="button" onClick={signOut}>Sign out</button>
+        </div>
+      </header>
+      <Suspense fallback={<main className="content" tabIndex={-1}><p role="status">Loading workspace…</p></main>}>
+        {page === 'settings' ? <Settings {...context}/> : page === 'today' ? <Today {...context}/> :
+          <main className="content" id={page} tabIndex={-1}>
+            <header className="page-heading"><h1>{title}</h1>
+              {page === 'plan' && <nav className="subnav" aria-label="Plan views">
+                <a href="#plan" aria-current={!roadmaps ? 'page' : undefined}>Planner</a>
+                <a href="#plan/roadmaps" aria-current={roadmaps ? 'page' : undefined}>Roadmaps</a>
+              </nav>}
+              {page === 'learn' && <nav className="subnav" aria-label="Learn views">
+                <a href="#learn" aria-current={!courses ? 'page' : undefined}>Study</a>
+                <a href="#learn/courses" aria-current={courses ? 'page' : undefined}>Courses</a>
+              </nav>}
+            </header>
+            {page === 'plan' ? (roadmaps ? <Roadmaps {...context}/> : <Planner {...context}/>) :
+              page === 'learn' ? (courses ? <Courses {...context}/> : <Learn key={route} {...context}/>) :
+              <Review key={route} {...context}/>}
+          </main>}
+      </Suspense>
+    </div>
+    <Navigation page={page} mobile/>
+  </div>
 }
 
 function App() {

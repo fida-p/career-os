@@ -1,6 +1,8 @@
 # Task 011A — Roadmap foundation
 
-Status: proposed physical schema and disposable database tests. Do not deploy before GitHub Actions passes and the owner approves. FR-03–05 and FR-08 remain incomplete; AC-03 and AC-04 need end-to-end workflows.
+> Historical task snapshot. See [development progress](development-progress.md) for subsequent implementation, verification and deployment status.
+
+Original status: proposed physical schema and disposable database tests. Do not deploy before GitHub Actions passes and the owner approves. FR-03–05 and FR-08 remain incomplete; AC-03 and AC-04 need end-to-end workflows.
 
 ## Identity and snapshots
 
