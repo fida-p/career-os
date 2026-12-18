@@ -1,5 +1,13 @@
 ﻿# CareerOS Development Progress
 
+## Current handoff for v0.1 production
+
+**The seven migrations and Cloudflare Pages publication are complete. Do not repeat deployment, baseline preparation or database push.** Earlier deployment instructions and stop messages below are historical. Keep the original encrypted snapshot and signing key escrow intact.
+
+- The Windows operator ran the release from `d4a34ddab38687e6d52f5db601043d2c185ec1dd`. The runner confirmed backup integrity and source equality, preservation of historical data after the upgrade, encrypted signing key readback and hosting verification. The release commit passed all four CI runs, including 49 tests, 388 database assertions and the Windows tool check.
+- Independent read-only verification found all eleven expected migrations. The reviewed postflight SQL returned true for owner presence, the 34 tables and RLS, 11 RPC checks, privileges and signing key state. Auth allows email only with signup closed. Anonymous profile access returned 401 and private schema access returned 406. The production sign-in page rendered. Its HTML and 14 assets passed exact byte and security header checks against a clean build with Windows checkout line endings.
+- **Remaining owner steps** follow [After Hosting verified](finish-v01.md#3-after-hosting-verified). Dashboard sign-in is required to set or confirm the exact production origin in Site URL and Redirect URLs. Owner login, refresh, cross-device persistence and local sign-out still require verification. Keep independent encrypted copies of both recovery files, separate passphrases and a protected first signed export. Do not send account details or private records to the repository. No merge to main.
+
 ## Completed
 
 - Task 000: React and TypeScript initialization — Completed.
@@ -145,7 +153,7 @@ The runner now uses Windows curl for the official Supabase CLI 2.84.2 archive, c
 
 In Linux tests both official Windows archives matched their pinned digests and extracted with the expected executable architecture. Corrupt archives and TLS failures were rejected. Lint, TypeScript, the production build and 36 local tests passed with three environment skips. See Actions on the branch head for CI. No approved app, dependency or migration contents changed. The remaining deployment needs the prepared laptop, encrypted backup and a separate escrow passphrase. After any stop inspect the stage and hosted history before another attempt. Do not repeat a database push after migration.
 
-### Current handoff — prepared Windows checkout, before production migration
+### Historical handoff — prepared Windows checkout, before production migration
 
 Use [Finish CareerOS v0.1 on Windows](finish-v01.md) for the remaining owner steps. The existing laptop reached the backup prompt on `9037b0c` after tool, project, Auth, scoped build and link checks. The last read-only hosted check found a healthy project with just the four original migrations. A fresh, independently unlockable baseline is required. No production migration, signing key export, Cloudflare publication, Auth URL change or live owner smoke test has been confirmed. Do not merge or use paid services.
 
@@ -189,7 +197,7 @@ The runner identifies the selected baseline filename locally and separates file 
 
 Changed-file lint, the production build and 46 local tests passed. Three database tests require pg_virtualenv and were skipped locally. An isolated rehearsal with synthetic encrypted data and mock CLI, project and prompt verified one baseline query, one digest comparison and exit without escrow, push or publication. See Actions for full CI. The laptop backup, upgrade, escrow, hosting, Auth URLs and owner sessions remain unconfirmed for this release attempt.
 
-### Resume and release checks
+### Historical pre-release checklist
 
 1. Check out `test/careeros-v01` and inspect `git status -sb`, `git diff 7bd4b84...HEAD` and `git diff --check 7bd4b84...HEAD`.
 2. Use Node 24 and run `npm ci`, `npm run lint`, `npm run typecheck`, `npm test` and `npm run build`. For Linux or WSL follow [local database setup](local-db-tests.md), then run `npm run test:db` and `npm run test:browser` separately. Each test provisions its own cluster. No existing server is needed.
