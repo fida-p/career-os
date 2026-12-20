@@ -1,10 +1,11 @@
+import StudyMinutes, { type EntryActions } from '../StudyMinutes'
 import { useEffect, useState, type FormEvent } from 'react'
 import { isoWeekday, minutesLabel, weekdays, type CapacityContext } from '../capacityData'
 import { loadPlanner, saveTask, type Scheduler } from './data'
 import { conflict, dayCapacity, kinds, planned, shiftDate, weekCapacity, weekDates, type Task } from './model'
 import './Planner.css'
 
-type Props = CapacityContext & { route: string }
+type Props = CapacityContext & { route: string; entry?: EntryActions }
 type Write = (task: Task) => Promise<void>
 function emptyTask(date: string, lesson?: { id: string; title: string }): Task {
   return {
@@ -32,37 +33,47 @@ function Editor({ data, initial, today, save, cancel }: {
     event.preventDefault()
     if (!warning && draft.title.trim() && (!blocked || draft.override_reason)) void save(draft)
   }
-  return <form className="settings-panel settings-form" onSubmit={submit}>
+  return <form className="settings-panel settings-form entry-form" onSubmit={submit}>
     <h2>{task.revision ? 'Edit task' : 'New task'}</h2>
     {task.activity_id && <p>Course activity · {data.lessons.find(item => item.id === task.activity_id)?.title}</p>}
-    <label>Task title<input required maxLength={200} value={task.title} onChange={e => patch({ title: e.target.value })}/></label>
-    <div className="plan-fields">
-      <label>Task type<select value={task.kind} onChange={e => patch({ kind: e.target.value as Task['kind'] })}>
-        {kinds.map(kind => <option key={kind} value={kind}>{kind[0].toUpperCase() + kind.slice(1)}</option>)}
-      </select></label>
-      <label>Estimated minutes<input type="number" min="1" max="1440" required value={minutes} onChange={e => setMinutes(e.target.value)}/></label>
+    <label>Task title<input required maxLength={200} placeholder="e.g. Practise SQL joins" value={task.title} onChange={e => patch({ title: e.target.value })}/></label>
+    <StudyMinutes value={minutes} change={setMinutes}/>
+    <div className="entry-fields">
       <label>Schedule date<input type="date" min={today} max="9999-12-31" required value={task.scheduled_date} onChange={e => patch({ scheduled_date: e.target.value })}/></label>
-      <label>Deadline (optional)<input type="date" max="9999-12-31" value={task.deadline ?? ''} onChange={e => patch({ deadline: e.target.value || null })}/></label>
+      <div className="entry-options">{['Today', 'Tomorrow'].map((label, i) => {
+        const day = shiftDate(today, i)
+        return <button key={label} type="button" className="button" aria-pressed={task.scheduled_date === day}
+          onClick={() => patch({ scheduled_date: day })}>{label}</button>
+      })}</div>
     </div>
-    <label>Roadmap topic<select disabled={hasLogs} value={task.roadmap_topic_id ?? ''} onChange={e => patch({ roadmap_topic_id: e.target.value || null, override_reason: null })}>
-      <option value="">No topic</option>
-      {data.published.map(v => <optgroup key={v.id} label={v.title + ' · v' + v.version_number + (data.active === v.id ? ' · Active' : '')}>
-        {data.topics.filter(t => t.version_id === v.id).map(t =>
-          <option key={t.id} value={t.id}>{t.title} · {data.missing.has(t.id) ? 'Blocked' : 'Eligible'}</option>)}
-      </optgroup>)}
-    </select></label>
-    {hasLogs && <p className="muted">The topic stays linked to saved sessions.</p>}
+    <details className="extras" open={!!initial.revision || !!initial.activity_id}>
+      <summary>Task type, roadmap, deadline and more</summary>
+      <div className="entry-fields">
+        <label>Task type<select value={task.kind} onChange={e => patch({ kind: e.target.value as Task['kind'] })}>
+          {kinds.map(kind => <option key={kind} value={kind}>{kind[0].toUpperCase() + kind.slice(1)}</option>)}
+        </select></label>
+        <label>Deadline (optional)<input type="date" max="9999-12-31" value={task.deadline ?? ''} onChange={e => patch({ deadline: e.target.value || null })}/></label>
+      </div>
+      <label>Roadmap topic<select disabled={hasLogs} value={task.roadmap_topic_id ?? ''} onChange={e => patch({ roadmap_topic_id: e.target.value || null, override_reason: null })}>
+        <option value="">No topic</option>
+        {data.published.map(v => <optgroup key={v.id} label={v.title + ' · v' + v.version_number + (data.active === v.id ? ' · Active' : '')}>
+          {data.topics.filter(t => t.version_id === v.id).map(t =>
+            <option key={t.id} value={t.id}>{t.title} · {data.missing.has(t.id) ? 'Blocked' : 'Eligible'}</option>)}
+        </optgroup>)}
+      </select></label>
+      {hasLogs && <p className="muted">The topic stays linked to saved sessions.</p>}
+      <div className="plan-fields">
+        <label>Goal<select value={task.goal_id ?? ''} onChange={e => patch({ goal_id: e.target.value || null })}>
+          <option value="">No goal</option>
+          {data.goals.filter(g => g.status === 'active' || g.id === task.goal_id).map(g => <option key={g.id} value={g.id}>{g.title}</option>)}
+        </select></label>
+        <label>Project name (optional)<input maxLength={200} value={task.project ?? ''} onChange={e => patch({ project: e.target.value || null })}/></label>
+      </div>
+    </details>
     {blocked && <>
       <p role="status">Blocked until a task is complete for each prerequisite. Missing {missing.map(id => data.topics.find(t => t.id === id)?.title).join(', ')}.</p>
       <label>Override reason<textarea required maxLength={1000} value={task.override_reason ?? ''} onChange={e => patch({ override_reason: e.target.value })}/></label>
     </>}
-    <div className="plan-fields">
-      <label>Goal<select value={task.goal_id ?? ''} onChange={e => patch({ goal_id: e.target.value || null })}>
-        <option value="">No goal</option>
-        {data.goals.filter(g => g.status === 'active' || g.id === task.goal_id).map(g => <option key={g.id} value={g.id}>{g.title}</option>)}
-      </select></label>
-      <label>Project name (optional)<input maxLength={200} value={task.project ?? ''} onChange={e => patch({ project: e.target.value || null })}/></label>
-    </div>
     {warning && <p role="alert">{warning} <a href="#settings">Manage availability</a></p>}
     <div className="settings-actions">
       <button className="button primary" disabled={!!warning || !draft.title.trim() || (blocked && !draft.override_reason)}>Save task</button>
@@ -107,8 +118,8 @@ function Totals({ tasks, logs, limit }: { tasks: Task[]; logs: Scheduler['logs']
   </>
 }
 
-function Schedule({ client, route, data, today, reload, initialDate }: {
-  client: Props['client']; route: string; data: Scheduler; today: string; reload: (task: Task) => void; initialDate?: string
+function Schedule({ client, route, data, today, reload, initialDate, entry }: {
+  client: Props['client']; route: string; data: Scheduler; today: string; reload: (task: Task) => void; initialDate?: string; entry?: EntryActions
 }) {
   const [, action, lessonId] = route.split('/')
   const selected = data.tasks.find(t => t.id === action)
@@ -147,7 +158,7 @@ function Schedule({ client, route, data, today, reload, initialDate }: {
     {busy && <p role="status">Saving task…</p>}
     {action === 'new' && lessonId && !lesson && <p role="alert">Course activity unavailable.</p>}
     {action && action !== 'new' && !selected && <p role="alert">Task unavailable.</p>}
-    {editing ? <Editor data={data} initial={editing} today={today} save={save} cancel={() => edit(null)}/> : <>
+    {editing ? <Editor data={data} initial={editing} today={today} save={save} cancel={entry?.cancel ?? (() => edit(null))}/> : <>
       <div className="settings-heading">
         <div className="plan-buttons">{['Day','Week'].map((label, index) =>
           <button key={label} className="button" aria-pressed={weekly === !!index} onClick={() => setWeekly(!!index)}>{label}</button>)}</div>
@@ -181,7 +192,7 @@ function Schedule({ client, route, data, today, reload, initialDate }: {
   </fieldset>
 }
 
-function PlannerPage({ client, userId, route }: Props) {
+function PlannerPage({ client, userId, route, entry }: Props) {
   const [attempt, setAttempt] = useState(0)
   const [saved, setSaved] = useState<Task | null>(null)
   const [result, setResult] = useState<{ attempt: number; data: Scheduler | null } | null>(null)
@@ -200,8 +211,11 @@ function PlannerPage({ client, userId, route }: Props) {
     {result?.attempt !== attempt ? <p role="status">Loading planner…</p> :
       !data ? <><p role="alert">Planner could not be loaded.</p><button className="button" onClick={() => setAttempt(n => n + 1)}>Retry</button></> :
       !data.today ? <p>Set your <a href="#settings">profile timezone</a> to start planning.</p> :
-      <Schedule client={client} route={route} data={data} today={data.today} initialDate={saved?.scheduled_date}
-        reload={task => { setSaved(task); setAttempt(n => n + 1) }}/>}
+      <Schedule client={client} route={route} data={data} today={data.today} initialDate={saved?.scheduled_date} entry={entry}
+        reload={task => {
+          if (entry) entry.saved('Task scheduled · ' + task.title + ' · ' + task.scheduled_date)
+          else { setSaved(task); setAttempt(n => n + 1) }
+        }}/>}
   </div>
 }
 

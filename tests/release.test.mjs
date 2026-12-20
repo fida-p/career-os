@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import test from 'node:test'
-import { downloadRuntime, pagesOrigin, preparedConfig, runtimeReady, selectBaseline, verifyDatabase, verifyRuntime, verifySite } from '../scripts/ship.mjs'
+import { approvedToolsUI, downloadRuntime, pagesOrigin, preparedConfig, runtimeReady, selectBaseline, verifyDatabase, verifyRuntime, verifySite } from '../scripts/ship.mjs'
 import { buildPages, publicConfig, scopeHeaders } from '../scripts/pages.mjs'
 import { checkHosted, checkPlan, installWindowsCLI, selectProject, verifiedArchive } from '../scripts/preflight.mjs'
 
@@ -100,6 +100,15 @@ test('release needs Node 24 with npm and rejects unverified runtime archives', (
   for (const version of ['22.16.0', '25.1.0', '26.0.0']) assert.equal(runtimeReady(version, true), false)
   for (const arch of ['arm64', 'x64', 'other']) {
     assert.throws(() => verifyRuntime(Buffer.from('invalid zip'), arch), /gate failed/)
+  }
+})
+
+test('the refreshed UI can check Windows tools but cannot repeat the original rollout', () => {
+  const tree = '9a301e157801c1a25c7d4378d01767065e6bb0cd'
+  assert.equal(approvedToolsUI('--check-tools', tree), true)
+  assert.equal(approvedToolsUI('--check-tools', 'unreviewed'), false)
+  for (const mode of ['--deploy-v01', '--deploy-v01-fresh-backup', '--check-backup', '--check-pages', '--check-checkout']) {
+    assert.equal(approvedToolsUI(mode, tree), false)
   }
 })
 

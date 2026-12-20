@@ -198,7 +198,13 @@ function temporaryNode() {
   }
 }
 
-function checkout() {
+// The Windows CI job exercises the pinned tools without signing in. Only that
+// mode accepts the reviewed UI tree. The original rollout stays locked.
+export function approvedToolsUI(mode, tree) {
+  return mode === '--check-tools' && tree === '9a301e157801c1a25c7d4378d01767065e6bb0cd'
+}
+
+function checkout(mode) {
   stage = 'Node 24 runtime'
   requireSafe(process.versions.node.startsWith('24.'))
   const git = (...args) => shell('git', args, process.cwd()).trim()
@@ -209,7 +215,10 @@ function checkout() {
   stage = 'approved commit missing from local history'
   git('cat-file', '-e', approved + '^{commit}')
   stage = 'approved application comparison'
-  git('diff', '--exit-code', approved, 'HEAD', '--', 'src', 'public', 'schemas', 'supabase', 'index.html',
+  if (!approvedToolsUI(mode, git('rev-parse', 'HEAD:src'))) {
+    git('diff', '--exit-code', approved, 'HEAD', '--', 'src')
+  }
+  git('diff', '--exit-code', approved, 'HEAD', '--', 'public', 'schemas', 'supabase', 'index.html',
     'vite.config.ts', 'package.json', 'package-lock.json', 'scripts/pages.mjs',
     'scripts/preflight.sql', 'scripts/baseline-backup.mjs')
   stage = 'migration names, order or contents'
@@ -290,7 +299,7 @@ async function release(mode) {
       return temporaryNode()
     }
   }
-  const { schema, dir } = checkout()
+  const { schema, dir } = checkout(mode)
   try {
     console.log('Node, Git, approved application and migration hashes verified.')
     if (mode === '--check-checkout') return

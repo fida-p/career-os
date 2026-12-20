@@ -31,8 +31,8 @@ export function nextAction(data: Dashboard) {
   }
   if (review) return { title: review.title, description: 'Review due ' + review.due_date, href: '#review/' + review.id, action: 'Review now' }
   if (data.week.find(d => d.day === data.today)?.budget == null) {
-    return { title: 'Set study availability', description: 'Choose a weekly limit and daily budgets before scheduling.', href: '#settings', action: 'Set availability' }
+    return { title: 'Set study availability', description: 'In Settings, open Study availability and choose New plan. Set a weekly limit and the minutes you have each day.', href: '#settings', action: 'Set availability' }
   }
-  if (!data.active) return { title: 'Choose your roadmap', description: 'Import or activate a curriculum in Plan.', href: '#plan/roadmaps', action: 'Open roadmaps' }
+  if (!data.active) return { title: 'Choose your roadmap', description: 'Import a roadmap or activate one you’ve saved. You can also add a task without a roadmap.', href: '#plan/roadmaps', action: 'Open roadmaps' }
   return { title: data.active, description: 'Choose your next task for this roadmap.', href: '#plan/new', action: 'Plan a task' }
 }

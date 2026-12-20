@@ -1,13 +1,23 @@
+import StudyMinutes, { type EntryActions } from '../StudyMinutes'
 import { useState, type FormEvent } from 'react'
 import { minutesLabel } from '../capacityData'
 import { criteriaMatch, currentNote, label, resourceHref, type Context, type Records, type Task, type Topic, type StudySession } from './data'
 import { useLearning, useSave } from './useLearning'
 import './Learning.css'
 
-type Props = { context: Context; data: Records; reload: (message: string) => void }
+type Props = { entry?: EntryActions; context: Context; data: Records; reload: (message: string) => void }
 
-function SessionForm({ context, data, reload, task, topic }: Props & { task?: Task; topic?: Topic }) {
-  const { busy, error, save } = useSave(context, 'log_study_session', () => reload('Session saved.'))
+function SessionForm({ context, data, reload, entry, task: linkedTask, topic: linkedTopic }: Props & { task?: Task; topic?: Topic }) {
+  const [minutes, setMinutes] = useState('')
+  const [source, setSource] = useState('')
+  const [taskId, setTaskId] = useState('')
+  const available = entry && !linkedTask ? data.tasks.filter(t => t.status === 'scheduled') : []
+  const task = linkedTask ?? available.find(t => t.id === taskId)
+  const topic = linkedTopic ?? data.catalog.find(t => t.id === task?.roadmap_topic_id)
+  const { busy, error, save } = useSave(context, 'log_study_session', () => {
+    if (entry) entry.saved('Session saved.')
+    else reload('Session saved.')
+  })
   const objectives = data.objectives.filter(o => o.roadmap_topic_id === topic?.id)
   function log(event: FormEvent<HTMLFormElement>) {
     const form = new FormData(event.currentTarget)
@@ -20,33 +30,48 @@ function SessionForm({ context, data, reload, task, topic }: Props & { task?: Ta
       p_complete: form.has('complete'),
     })
   }
-  return <section className="settings-panel">
+  return <section className="settings-panel entry-form">
     <h2>Log a study session</h2>
-    {task && <p>{task.title} · {task.estimated_minutes} min planned for {task.scheduled_date}</p>}
-    <p className="muted">{topic
-      ? `${topic.title} · First session starts same-day review. Further sessions keep the existing date.`
-      : 'This session has no roadmap topic. Only mapped topics enter the review queue.'}</p>
+    {linkedTask && <p>{linkedTask.title} · {linkedTask.estimated_minutes} min planned for {linkedTask.scheduled_date}</p>}
     {!data.today ? <p><a href="#settings">Set your timezone</a> to record learning dates.</p> :
       <form className="settings-form" onSubmit={log} aria-busy={busy}>
         <fieldset disabled={busy}>
-          <div className="learning-grid">
+          {available.length > 0 && <label>Link to a task (optional)
+            <select value={taskId} onChange={e => setTaskId(e.target.value)}>
+              <option value="">Independent study</option>
+              {available.map(t => <option key={t.id} value={t.id}>{t.title} · {t.scheduled_date}</option>)}
+            </select>
+          </label>}
+          {topic && <p className="muted">{topic.title} · Your first session starts a review.</p>}
+          <StudyMinutes value={minutes} change={setMinutes} planned={task?.estimated_minutes} actual/>
+          <div className="entry-fields session-fields">
             <label>Learning date<input name="date" type="date" min="0001-01-01" max={data.today} defaultValue={data.today} required/></label>
-            <label>Actual minutes<input name="minutes" type="number" min="1" max="1440" step="1" required/></label>
             <label>Assistance<select name="assistance" required defaultValue="">
-              <option value="" disabled>Choose assistance</option>
+              <option value="" disabled>Choose…</option>
               <option value="independent">Independent</option><option value="guided">Guided</option>
               <option value="hinted">With hints</option><option value="assisted">Other assistance</option>
             </select></label>
           </div>
-          {topic && <label>Objective<select name="objective"><option value="">General topic study</option>
-            {objectives.map(o => <option key={o.objective_id} value={o.objective_id}>{o.title}</option>)}
-          </select></label>}
-          <label>Source or resource URL<input name="source" maxLength={2000} required pattern=".*\S.*" placeholder="Book, documentation or personal practice"/></label>
-          <label>Outcome<input name="outcome" maxLength={2000} required pattern=".*\S.*" placeholder="What you tried, learned or still need to do"/></label>
-          <label>Notes<textarea name="notes" rows={3} maxLength={20000}/></label>
-          <label>Evidence<textarea name="evidence" rows={2} maxLength={10000} placeholder="Explanation, practice link, commit or test results"/></label>
-          {task && <label className="settings-checkbox"><input type="checkbox" name="complete"/>Complete this task{task.activity_id ? ' and its course activity' : ''}</label>}
-          <div className="settings-actions"><button className="button primary">{busy ? 'Saving…' : 'Save session'}</button></div>
+          <label>Source or resource URL<input name="source" maxLength={2000} required pattern=".*\S.*" placeholder="Type a source or pick one below"
+            value={source} onChange={e => setSource(e.target.value)}/></label>
+          <div className="entry-options" role="group" aria-label="Source shortcuts">
+            {['Practice', 'Docs', 'Video', 'Book'].map(item =>
+              <button key={item} type="button" className="button" aria-pressed={source === item} onClick={() => setSource(item)}>{item}</button>)}
+          </div>
+          <label>Outcome<input name="outcome" maxLength={2000} required pattern=".*\S.*" placeholder="What did you learn or try?"/></label>
+          {task && <label key={task.id} className="settings-checkbox"><input type="checkbox" name="complete"/>Complete this task{task.activity_id ? ' and its course activity' : ''}</label>}
+          <details className="extras">
+            <summary>Notes, evidence{objectives.length ? ' and objective' : ''} (optional)</summary>
+            {objectives.length > 0 && <label>Objective<select key={task?.id ?? topic?.id} name="objective"><option value="">General topic study</option>
+              {objectives.map(o => <option key={o.objective_id} value={o.objective_id}>{o.title}</option>)}
+            </select></label>}
+            <label>Notes<textarea name="notes" rows={3} maxLength={20000}/></label>
+            <label>Evidence<textarea name="evidence" rows={2} maxLength={10000} placeholder="Explanation, practice link, commit or test results"/></label>
+          </details>
+          <div className="settings-actions">
+            <button className="button primary">{busy ? 'Saving…' : 'Save session'}</button>
+            {entry && <button type="button" className="button" onClick={entry.cancel}>Cancel</button>}
+          </div>
         </fieldset>
         {error && <p role="alert">{error}</p>}
       </form>}
@@ -204,11 +229,18 @@ function Workspace(props: Props) {
     const task = data.tasks.find(t => t.id === id)
     if (!task) return <p role="alert">Task unavailable.</p>
     const topic = data.catalog.find(t => t.id === task.roadmap_topic_id)
+    if (props.entry) return task.status === 'scheduled'
+      ? <SessionForm {...props} task={task} topic={topic}/>
+      : <p role="alert">This task is no longer scheduled. Check the planner.</p>
     return <>
       {task.status === 'scheduled' ? <SessionForm {...props} task={task} topic={topic}/> : <p>{task.title} · {task.status}</p>}
       {topic && <a href={`#learn/topic/${topic.id}`}>Open {topic.title} and notebook</a>}
       <History {...props} sessions={data.sessions.filter(s => s.task_id === task.id)}/>
     </>
+  }
+  if (context.route === 'learn/independent') {
+    if (props.entry) return <SessionForm {...props}/>
+    return <><SessionForm {...props}/><History {...props} sessions={data.sessions}/></>
   }
   const scheduled = data.tasks.filter(t => t.status === 'scheduled')
   return <>
@@ -225,14 +257,14 @@ function Workspace(props: Props) {
   </>
 }
 
-export default function Learn(context: Context) {
+export default function Learn({ entry, ...context }: Context & { entry?: EntryActions }) {
   const { data, message, reload } = useLearning(context)
   return <div className="learning">
-    {context.route !== 'learn' && <a href="#learn">All topics and sessions</a>}
+    {!entry && context.route !== 'learn' && <a href="#learn">All topics and sessions</a>}
     {message && <p className="settings-success" role="status">{message}</p>}
     {data === undefined ? <p role="status">Loading study records…</p> : !data ? <div>
       <p role="alert">Could not load study records. Check your connection and sign-in.</p>
       <button className="button" onClick={() => reload()}>Retry</button>
-    </div> : <Workspace key={context.route} context={context} data={data} reload={reload}/>}
+    </div> : <Workspace entry={entry} key={context.route} context={context} data={data} reload={reload}/>}
   </div>
 }

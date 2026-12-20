@@ -31,6 +31,10 @@ function PlanForm({ client, today, plans, source, correcting, onSaved, onCancel 
   const weeklyValue = parseMinutes(weekly, 10080)
   const dailyValues = days.map(d => parseMinutes(d, 1440))
   const total = dailyValues.every(n => n !== null) ? dailyValues.reduce<number>((sum, n) => sum + (n ?? 0), 0) : null
+  function fillWeek(minutes: number, count: number) {
+    setDays(weekdays.map((_, i) => i < count ? String(minutes) : '0'))
+    setWeekly(String(minutes * count))
+  }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (busy) return
@@ -45,6 +49,14 @@ function PlanForm({ client, today, plans, source, correcting, onSaved, onCancel 
     <h3>{correcting ? 'Correct existing plan' : 'New capacity plan'}</h3>
     <fieldset disabled={busy}>
       <label htmlFor="capacity-date">Effective from</label><input id="capacity-date" type="date" min={today} required disabled={correcting} value={date} onChange={e => setDate(e.target.value)}/>
+      {!source && !weekly && days.every(day => !day) && <div className="capacity-fill">
+        <p>Start with a routine or enter your own times. You can edit everything before saving.</p>
+        <div className="settings-inline">
+          <button type="button" className="button" onClick={() => fillWeek(30, 7)}>30 min daily</button>
+          <button type="button" className="button" onClick={() => fillWeek(60, 5)}>1 hour Mon–Fri</button>
+          <button type="button" className="button" onClick={() => fillWeek(60, 7)}>1 hour daily</button>
+        </div>
+      </div>}
       <label htmlFor="weekly-minutes">Weekly study limit (minutes)</label><input id="weekly-minutes" type="number" min={0} max={10080} step={1} required value={weekly} onChange={e => setWeekly(e.target.value)}/>
       <p className="muted">60 minutes = 1 hour. Enter 0 for an unavailable day.</p>
       <div className="capacity-days">{weekdays.map((day, i) => <div key={day}><label htmlFor={`minutes-${i}`}>{day} (min)</label><input id={`minutes-${i}`} type="number" min={0} max={1440} step={1} required value={days[i]} onChange={e => setDays(old => old.map((v, j) => j === i ? e.target.value : v))}/></div>)}</div>

@@ -1,0 +1,46 @@
+.field-notes {
+  --paper: light-dark(#faf3df, #302e24);
+  --ink: light-dark(#70471c, #efc487);
+  --rule: light-dark(#dfd1b2, #5c5340);
+  max-width: 600px;
+  background: var(--paper);
+  padding: 4px 20px 20px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.55;
+}
+.field-notes header, .note-switch, .note-turn, .note-topic, .note-options {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.field-notes header { justify-content: space-between; border-bottom: 1px solid var(--rule); }
+.field-notes button {
+  background: transparent; color: var(--ink); border: 0; font-weight: 600;
+  font-size: 13px; padding: 0; min-width: 40px;
+}
+.note-switch { gap: 16px; }
+.note-switch button[aria-pressed=true] { box-shadow: inset 0 -2px var(--ink); }
+.note-switch button:hover { color: var(--text); }
+.note-turn { margin-right: -10px; }
+.note-turn button { font-size: 20px; line-height: 1; }
+.note-turn button:hover, .note-options button:hover { background: color-mix(in srgb, var(--ink) 9%, var(--paper)); }
+.note-topic { gap: 8px; margin: 16px 0 8px; color: var(--ink); text-transform: uppercase; letter-spacing: .12em; font-size: 11px; font-weight: 700; }
+.note-topic span { margin-left: auto; font-variant-numeric: tabular-nums; letter-spacing: .04em; font-weight: 500; }
+.field-notes h2 { font: 400 24px/1.16 var(--display); letter-spacing: -.025em; margin-bottom: 8px; }
+.field-notes fieldset { padding: 0; margin: 12px 0 0; border: 0; }
+.field-notes legend { padding: 0; font-weight: 600; font-size: 13px; }
+.note-options { gap: 8px; margin-top: 10px; }
+.note-options button { flex: 1 0 auto; border: 1px solid var(--ink); padding: 5px 9px; border-radius: var(--radius-control); }
+.note-options button[aria-pressed=true] { background: var(--ink); color: var(--paper); }
+.note-feedback { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--rule); }
+.note-feedback strong { color: var(--ink); margin-right: 3px; }
+.note-feedback p + p { margin-top: 10px; }
+@media (max-width: 900px) {
+  .dashboard .field-notes { max-width: none; }
+}
+@media (max-width: 639px) {
+  .field-notes { padding: 4px 16px 16px; }
+}

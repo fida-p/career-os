@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import './App.css'
 import AuthGate from './AuthGate'
+import QuickGuide from './QuickGuide'
 import Settings from './Settings'
 import Today from './today/Today'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -23,7 +24,7 @@ type Theme = 'light' | 'dark' | 'system'
 type IconName = 'brand' | 'today' | 'plan' | 'learn' | 'review' | 'settings' | 'sun' | 'moon' | 'monitor'
 
 const icons: Record<IconName, ReactNode> = {
-  brand: <><path d="m3 7 9-4 9 4-9 4-9-4Z"/><path d="m3 12 9 4 9-4M3 17l9 4 9-4"/></>,
+  brand: <path stroke="none" fill="currentColor" d="M0 20 9 4h5L5 20Zm8 0 8-14 2.6 4.5-5.5 9.5Zm8 0 4-7 4 7Z"/>,
   today: <><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m5 5 2 2 4-4"/></>,
   plan: <><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-12 4h2m3 0h2m-7 3h2m3 0h2"/></>,
   learn: <path d="M12 5c-3-2-6-2-9-1v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-3-1-6-1-9 1v15"/>,
@@ -80,7 +81,7 @@ function Navigation({ page, mobile = false }: { page: Page; mobile?: boolean }) 
 }
 
 function Sidebar({ page }: { page: Page }) {
-  return <aside className="sidebar"><Brand/><div className="nav-label">Workspace</div><Navigation page={page}/><div className="sidebar-footer">Personal workspace<span>v0.1 · Development</span></div></aside>
+  return <aside className="sidebar"><Brand/><div className="nav-label">Workspace</div><Navigation page={page}/><div className="sidebar-footer">Private workspace<span>CareerOS · v0.1</span></div></aside>
 }
 
 function ThemeControl({ theme, setTheme }: { theme: Theme; setTheme: (value: Theme) => void }) {
@@ -115,6 +116,7 @@ function Workspace({ theme, setTheme, signOut, client, userId }: { theme: Theme;
         <div className="mobile-brand"><Brand/></div>
         <div className="breadcrumb"><span>Workspace</span><span aria-hidden="true">/</span><span>{page[0].toUpperCase() + page.slice(1)}</span></div>
         <div className="workspace-controls">
+          <QuickGuide/>
           <ThemeControl theme={theme} setTheme={setTheme}/>
           <button type="button" className="button" onClick={signOut}>Sign out</button>
         </div>
