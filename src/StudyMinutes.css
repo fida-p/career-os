@@ -1,0 +1,35 @@
+.study-minutes { display: grid; grid-template-columns: minmax(108px,1fr) minmax(178px,1.25fr); align-items: end; gap: 6px 10px; }
+.study-minutes label { grid-column: 1/-1; }
+.minutes-input { position: relative; min-width: 0; }
+.minutes-input input { padding-right: 48px; font-weight: 400; }
+.minutes-input span { position: absolute; top: 50%; right: 12px; transform: translateY(-50%); font-size: 13px; color: var(--muted); font-weight: 400; }
+.study-minutes [role=group] { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); }
+.study-minutes .button { font-size: 14px; padding: 4px 0; border-radius: 0; }
+.study-minutes .button + .button { margin-left: -1px; }
+.study-minutes .button:first-child { border-radius: var(--radius-control) 0 0 var(--radius-control); }
+.study-minutes .button:last-child { border-radius: 0 var(--radius-control) var(--radius-control) 0; }
+.study-minutes .button:focus-visible { z-index: 2; }
+.study-minutes .button[aria-pressed=true] { color: var(--accent); background: var(--selected); border-color: var(--accent); z-index: 1; }
+.settings-panel.entry-form { grid-template-columns: minmax(0,1fr); max-width: 660px; }
+.settings-panel.entry-form h2 { font: 400 28px/1.2 var(--display); letter-spacing: -.03em; }
+.entry-form .settings-actions { margin-top: 0; }
+.entry-form .extras { border-block: 1px solid var(--border); font-size: 14px; }
+.entry-form .extras summary { padding: 12px 0; color: var(--accent); font-weight: 600; cursor: pointer; }
+.entry-form .extras[open] { padding-bottom: 14px; }
+.entry-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+.entry-form .settings-form :is(input,textarea,select), .entry-form.settings-form :is(input,textarea,select) { font-weight: 400; font-size: 16px; }
+.entry-form input[type=date] { appearance: none; min-height: var(--touch); }
+.entry-options { display: flex; flex-wrap: wrap; gap: 6px; align-items: end; }
+.entry-options .button { font-size: 13px; padding: 6px 10px; }
+.entry-options [aria-pressed=true] { color: var(--accent); background: var(--selected); border-color: var(--accent); }
+@media(max-width: 510px) {
+  .entry-fields { grid-template-columns: minmax(0,1fr); gap: 6px; }
+  .session-fields { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
+  .entry-form .session-fields :is(input,select) { padding-inline: 6px; }
+  .entry-form .entry-options .button { padding-inline: 8px; }
+  .study-minutes { grid-template-columns: minmax(90px,1fr) minmax(154px,1.4fr); gap: 6px; }
+  .minutes-input input { padding-inline: 8px 34px; appearance: textfield; }
+  .minutes-input input::-webkit-inner-spin-button { appearance: none; }
+  .minutes-input span { right: 6px; font-size: 12px; }
+  .entry-form .settings-actions .primary { flex: 1; }
+}

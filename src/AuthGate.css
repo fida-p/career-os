@@ -20,3 +20,7 @@
 .auth-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
 .workspace-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 @media (max-width: 639px) { .workspace-controls { gap: 4px; } .workspace-controls .button { padding: 8px; font-size: 12px; } .topbar { flex-wrap: wrap; } }
+.auth-card { --inset: clamp(20px, 5vw, 36px); padding: var(--inset); overflow: hidden; }
+.auth-landscape { background: var(--sky); margin: calc(-1 * var(--inset)) calc(-1 * var(--inset)) 26px; }
+.auth-landscape .lookout { width: 100%; margin-left: auto; }
+.auth-card h1 { font: 400 31px/1.15 var(--display); }

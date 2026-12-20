@@ -1,3 +1,4 @@
+import Lookout from './Lookout'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import type { Session, SupabaseClient } from '@supabase/supabase-js'
 import { supabase } from './supabase'
@@ -49,6 +50,7 @@ function Login({ client }: { client: SupabaseClient }) {
     finally { setPassword(''); setBusy(false) }
   }
   return <>
+    <div className="auth-landscape"><Lookout/></div>
     <p className="auth-kicker">Owner access</p>
     <h1 id="auth-heading">Sign in to CareerOS</h1>
     <p className="auth-description">Your personal learning and career workspace.</p>

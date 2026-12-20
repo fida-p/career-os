@@ -1,6 +1,8 @@
 # CareerOS — Batch A: secure database foundation
 
-Status: SQL draft and local security test suite. **Not applied to a Supabase project. Tests require an actual disposable Supabase PostgreSQL environment.** This is a replacement for the invalid, never-executed initial draft. It does not complete FR-01, FR-02, FR-20 or NFR-01.
+> Historical task snapshot. See [development progress](development-progress.md) for subsequent implementation, verification and deployment status.
+
+Original status: SQL draft and local security test suite. **Not applied to a Supabase project. Tests require an actual disposable Supabase PostgreSQL environment.** This is a replacement for the invalid, never-executed initial draft. It does not complete FR-01, FR-02, FR-20 or NFR-01.
 
 ## Scope and decisions
 

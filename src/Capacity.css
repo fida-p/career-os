@@ -5,3 +5,5 @@
 .capacity-history > div { display: flex; gap: 12px; justify-content: space-between; }
 .capacity-history dd { margin: 0; }
 .capacity-form .settings-checkbox input { width: 18px; min-height: 18px; flex: none; }
+.capacity-fill { padding: 12px; background: var(--bg); border-radius: var(--radius-control); font-size: 14px; }
+.capacity-fill .settings-inline { margin-top: 8px; }

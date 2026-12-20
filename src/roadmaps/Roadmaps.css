@@ -1,0 +1,16 @@
+.roadmaps { display: grid; gap: 16px; min-width: 0; overflow-wrap: anywhere; font-size: 14px; }
+.roadmaps :is(.settings-panel, .settings-form, .roadmap-outline) { grid-template-columns: minmax(0, 1fr); }
+.roadmaps .settings-heading > * { min-width: 0; }
+.roadmaps textarea { font: 13px/1.6 ui-monospace, monospace; }
+.roadmaps input[type=checkbox] { flex: none; }
+.roadmaps select { min-width: 0; }
+.roadmaps summary { cursor: pointer; padding: 12px 0; font-weight: 600; }
+.roadmaps :is(ol, ul) { padding-left: 22px; }
+.roadmaps li + li { margin-top: 10px; }
+.roadmap-row, .roadmap-stage { border-top: 1px solid var(--border); padding-top: 12px; }
+.roadmap-row, .roadmap-outline, .roadmap-compare { display: grid; gap: 8px; min-width: 0; }
+.roadmap-outline :is(h4, h5, h6) { font-size: 14px; margin: 12px 0 4px; }
+.roadmap-outline h4 { color: var(--accent); }
+.roadmap-outline p { white-space: pre-wrap; }
+.roadmap-topic { border-left: 2px solid var(--border); padding-left: 12px; }
+.roadmap-changes { margin-top: 8px; padding: 12px; background: var(--selected); border-radius: var(--radius-control); }

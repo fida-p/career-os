@@ -1,6 +1,8 @@
 # Task 011B-1 — Roadmap import contract v1
 
-Status: proposed contract and synthetic fixture. The shape schema has been checked using an external development-only JSON Schema validator. No application validator, preview service, import RPC, receipt table or UI is implemented by this task. FR-03–05, FR-08, AC-03/04 and NFR-03 remain incomplete. Review this contract before 011B-2.
+> Historical task snapshot. See [development progress](development-progress.md) for subsequent implementation, verification and deployment status.
+
+Original status: proposed contract and synthetic fixture. The shape schema has been checked using an external development-only JSON Schema validator. No application validator, preview service, import RPC, receipt table or UI is implemented by this task. FR-03–05, FR-08, AC-03/04 and NFR-03 remain incomplete. Review this contract before 011B-2.
 
 ## Files and intent
 
