@@ -1,0 +1,52 @@
+name: Isolated browser acceptance
+on:
+  push:
+    branches: ['test/careeros-completion']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    # The repository is public; standard hosted runners do not require a paid
+    # integration. Do not run automatically if the repository becomes private.
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Install disposable database tooling
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y postgresql-16 postgresql-16-pgtap postgresql-contrib
+          echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
+      - name: Install pinned PostgREST release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/careeros-postgrest"
+          mkdir -p "$dir"
+          asset=postgrest-v16.8-linux-static-x86-64.tar.xz
+          gh release download v16.8 -R PostgREST/postgrest --pattern "$asset" --dir "$dir"
+          digest="$(gh api repos/PostgREST/postgrest/releases/tags/v16.8 --jq ".assets[] | select(.name == \"$asset\") | .digest")"
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "${digest#sha256:}  $dir/$asset" | sha256sum -c -
+          tar xJf "$dir/$asset" -C "$dir"
+          echo "$dir" >> "$GITHUB_PATH"
+      - name: Install Chromium
+        run: |
+          npm exec --offline -- playwright-core install --with-deps chromium
+          echo "CHROMIUM_PATH=$(node --input-type=module -e 'import {chromium} from "playwright-core"; console.log(chromium.executablePath())')" >> "$GITHUB_ENV"
+      - name: Authenticated browser and recovery acceptance
+        env:
+          CAREEROS_BROWSER_TIMEOUT: '30000'
+        run: npm run test:browser

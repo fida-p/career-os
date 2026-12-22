@@ -5,17 +5,22 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { openSnapshot, reviewedSchema, seal, snapshotQuery, tables } from '../scripts/baseline-backup.mjs'
+import { openSnapshot, pending, reviewedSchema, seal, snapshotQuery, tables } from '../scripts/baseline-backup.mjs'
 import { baselineDigest, compareSource, encryptKey, decryptKey, fingerprint } from '../scripts/ship.mjs'
 
-const schema = reviewedSchema()
+const legacyDir = mkdtempSync(join(tmpdir(), 'careeros-v01-schema-'))
+const baselineFiles = readdirSync('supabase/migrations').filter(f => f.endsWith('.sql') && f.slice(0,14)<='20261215000300').sort()
+const legacyFiles = [...baselineFiles, ...pending]
+for (const file of legacyFiles) writeFileSync(join(legacyDir,file),readFileSync(join('supabase/migrations',file)))
+const schema = reviewedSchema(legacyDir)
+rmSync(legacyDir,{ recursive:true,force:true })
 const password = randomBytes(32).toString('hex')
 const owner = randomUUID()
 
 test('pins baseline and pending file contents, including Windows line endings', () => {
   const dir = mkdtempSync(join(tmpdir(), 'careeros-files-'))
   try {
-    for (const file of readdirSync('supabase/migrations').filter(f => f.endsWith('.sql'))) {
+    for (const file of legacyFiles) {
       const sql = readFileSync(join('supabase/migrations', file), 'utf8')
       writeFileSync(join(dir, file), sql.replace(/\r?\n/g, '\r\n'))
     }
@@ -25,6 +30,10 @@ test('pins baseline and pending file contents, including Windows line endings', 
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test('the historical rollout refuses a checkout containing later migrations', () => {
+  assert.throws(() => reviewedSchema(), /Migration count changed/)
 })
 
 test('rejects tampering, wrong passwords, missing tables, invalid hashes and mixed owners', () => {
@@ -156,7 +165,7 @@ test('production postflight checks all versions, historical digest and RPC grant
   skip: !existsSync('/usr/bin/pg_virtualenv') && 'requires pg_virtualenv',
 }, () => {
   const verify = readFileSync('scripts/postflight.sql', 'utf8')
-  const files = readdirSync('supabase/migrations').filter(f => f.endsWith('.sql')).sort().slice(4)
+  const files = pending
   assert.ok(!fingerprint().includes('select payload,'))
   const output = cluster([
     setup(schema),

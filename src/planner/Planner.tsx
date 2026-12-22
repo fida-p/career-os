@@ -4,6 +4,8 @@ import { isoWeekday, minutesLabel, weekdays, type CapacityContext } from '../cap
 import { loadPlanner, saveTask, type Scheduler } from './data'
 import { conflict, dayCapacity, kinds, planned, shiftDate, weekCapacity, weekDates, type Task } from './model'
 import './Planner.css'
+import Recovery from './Recovery'
+import {monthDates,shiftMonth} from './recovery'
 
 type Props = CapacityContext & { route: string; entry?: EntryActions }
 type Write = (task: Task) => Promise<void>
@@ -118,14 +120,15 @@ function Totals({ tasks, logs, limit }: { tasks: Task[]; logs: Scheduler['logs']
   </>
 }
 
-function Schedule({ client, route, data, today, reload, initialDate, entry }: {
-  client: Props['client']; route: string; data: Scheduler; today: string; reload: (task: Task) => void; initialDate?: string; entry?: EntryActions
+function Schedule({ client, route, data, today, reload, initialDate, entry, refresh }: {
+  client: Props['client']; route: string; data: Scheduler; today: string; reload: (task: Task) => void; initialDate?: string; entry?: EntryActions; refresh: () => void
 }) {
   const [, action, lessonId] = route.split('/')
   const selected = data.tasks.find(t => t.id === action)
   const lesson = data.lessons.find(a => a.id === lessonId)
   const [date, setDate] = useState(initialDate ?? selected?.scheduled_date ?? today)
-  const [weekly, setWeekly] = useState(false)
+  const [view, setView] = useState<'Day'|'Week'|'Month'>('Day')
+  const weekly=view==='Week'
   const [editing, setEditing] = useState<Task | null>(() => {
     if (initialDate) return null
     if (action === 'new' && (!lessonId || lesson)) return emptyTask(today, lesson)
@@ -160,18 +163,19 @@ function Schedule({ client, route, data, today, reload, initialDate, entry }: {
     {action && action !== 'new' && !selected && <p role="alert">Task unavailable.</p>}
     {editing ? <Editor data={data} initial={editing} today={today} save={save} cancel={entry?.cancel ?? (() => edit(null))}/> : <>
       <div className="settings-heading">
-        <div className="plan-buttons">{['Day','Week'].map((label, index) =>
-          <button key={label} className="button" aria-pressed={weekly === !!index} onClick={() => setWeekly(!!index)}>{label}</button>)}</div>
+        <div className="plan-buttons">{(['Day','Week','Month'] as const).map(label =>
+          <button key={label} className="button" aria-pressed={view === label} onClick={() => setView(label)}>{label}</button>)}</div>
         <button className="button primary" onClick={() => edit(emptyTask(date < today ? today : date))}>Add task</button>
       </div>
       <div className="plan-buttons">
-        <button className="button" disabled={date <= '0001-01-07'} onClick={() => setDate(shiftDate(date, weekly ? -7 : -1))}>Previous</button>
+        <button className="button" disabled={date <= '0001-01-07'} onClick={() => setDate(view==='Month'?shiftMonth(date,-1):shiftDate(date, weekly ? -7 : -1))}>Previous</button>
         <input aria-label="Planner date" type="date" min="0001-01-01" max="9999-12-31" value={date} onChange={e => {
           if (e.target.value && e.target.validity.valid) setDate(e.target.value)
         }}/>
-        <button className="button" disabled={date >= '9999-12-25'} onClick={() => setDate(shiftDate(date, weekly ? 7 : 1))}>Next</button>
+        <button className="button" disabled={date >= '9999-12-25'} onClick={() => setDate(view==='Month'?shiftMonth(date,1):shiftDate(date, weekly ? 7 : 1))}>Next</button>
         <button className="button" onClick={() => setDate(today)}>Today</button>
       </div>
+      {view==='Month'&&<section className="settings-panel"><h2>{date.slice(0,7)}</h2><div className="calendar-grid" role="group" aria-label="Monthly calendar">{weekdays.map(d=><strong key={d}>{d.slice(0,3)}</strong>)}{monthDates(date).map(day=>{const tasks=data.tasks.filter(t=>t.scheduled_date===day);return <button key={day} className="button calendar-day" data-outside={day.slice(0,7)!==date.slice(0,7)} aria-label={day+', '+tasks.length+' tasks'} onClick={()=>{setDate(day);setView('Day')}}><span>{Number(day.slice(8))}</span><small>{tasks.length?tasks.length+' tasks':''}</small></button>})}</div></section>}
       <div>
         <h2>Week of {week[0]}</h2>
         <Totals tasks={data.tasks.filter(t => week.includes(t.scheduled_date))} logs={data.logs.filter(l => week.includes(l.studied_on))} limit={weekCapacity(data.plans,date)}/>
@@ -185,6 +189,7 @@ function Schedule({ client, route, data, today, reload, initialDate, entry }: {
           {tasks.length ? <ul className="goals-list">{tasks.map(row)}</ul> : <p className="settings-empty">No tasks scheduled.</p>}
         </section>
       })}
+      <Recovery data={data} today={today} client={client} reload={refresh}/>
       {pending.length > 0 && <details className="settings-panel"><summary>Missed and deferred ({pending.length})</summary>
         <ul className="goals-list">{pending.map(row)}</ul>
       </details>}
@@ -211,7 +216,7 @@ function PlannerPage({ client, userId, route, entry }: Props) {
     {result?.attempt !== attempt ? <p role="status">Loading planner…</p> :
       !data ? <><p role="alert">Planner could not be loaded.</p><button className="button" onClick={() => setAttempt(n => n + 1)}>Retry</button></> :
       !data.today ? <p>Set your <a href="#settings">profile timezone</a> to start planning.</p> :
-      <Schedule client={client} route={route} data={data} today={data.today} initialDate={saved?.scheduled_date} entry={entry}
+      <Schedule client={client} route={route} data={data} today={data.today} initialDate={saved?.scheduled_date} entry={entry} refresh={()=>{setSaved(null);setAttempt(n=>n+1)}}
         reload={task => {
           if (entry) entry.saved('Task scheduled · ' + task.title + ' · ' + task.scheduled_date)
           else { setSaved(task); setAttempt(n => n + 1) }

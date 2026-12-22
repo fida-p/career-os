@@ -13,6 +13,7 @@ const origin = 'https://' + id + '.supabase.co'
 const env = { VITE_SUPABASE_URL: origin, VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_synthetic_local' }
 const read = path => readFileSync(path, 'utf8')
 const migrations = readdirSync('supabase/migrations').filter(f => f.endsWith('.sql')).sort()
+const legacyMigrations = migrations.filter(f => f.slice(0,14)<='20261215000800')
 
 test('Pages refuses missing configuration, private keys and ambiguous origins', () => {
   assert.throws(() => publicConfig({}))
@@ -61,9 +62,9 @@ test('preflight requires one project and exactly the seven reviewed migrations i
   for (const list of [[], [project, project], [{ ...project, id: 'bad' }]]) {
     assert.throws(() => selectProject(list))
   }
-  const pending = migrations.slice(4)
+  const pending = legacyMigrations.slice(4)
   checkPlan(pending.join('\r\n • '))
-  for (const plan of [pending.slice(1), pending.toReversed(), migrations, [...pending, '123_extra.sql']]) {
+  for (const plan of [pending.slice(1), pending.toReversed(), migrations, migrations.slice(4), [...pending, '123_extra.sql']]) {
     assert.throws(() => checkPlan(plan.join('\n')))
   }
 })

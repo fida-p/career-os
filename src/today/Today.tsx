@@ -70,7 +70,8 @@ function NextStep({ next, label, open }: { open?: OpenEntry; next: ReturnType<ty
 
 function Summary({ data, open }: { data: Dashboard; open: OpenEntry }) {
   const next = nextAction(data)
-  const task = data.tasks.find(item => item.status === 'scheduled')
+  // Match Field Notes only to the task Today actually recommends.
+  const task = data.tasks.find(item => next.href === '#learn/task/' + item.id)
   return <>
     <NextStep next={next} label="Up next" open={open}/>
     <div className="dashboard">

@@ -21,10 +21,32 @@ export function totals(days: Day[]) {
   return { planned, actual, ceiling, remaining: ceiling === null ? null : ceiling - planned }
 }
 
+// A capacity correction can leave existing tasks intact but no longer fit.
+// Use the same effective-dated weekly ceiling as the chart and planner.
+function capacityIssue(data: Dashboard) {
+  const day = data.week.find(d => d.day === data.today)
+  const { remaining } = totals(data.week)
+  if (!day || day.budget === null || day.cap === null || remaining === null) return {
+    title: 'Check study availability',
+    description: 'Today’s saved tasks have no complete capacity plan. Set availability before choosing the next planned task. Your tasks and study history remain unchanged.',
+    href: '#settings', action: 'Check availability',
+  }
+  const excess = [
+    day.planned > day.budget && `${day.planned - day.budget} min over today’s limit`,
+    remaining < 0 && `${-remaining} min over the weekly limit`,
+  ].filter(Boolean)
+  if (excess.length) return {
+    title: 'Review your study plan',
+    description: excess.join(' · ') + '. Edit or defer tasks in the planner. You can still log work you actually did.',
+    href: '#plan', action: 'Review plan',
+  }
+  return null
+}
+
 export function nextAction(data: Dashboard) {
   const task = data.tasks.find(t => t.status === 'scheduled')
   const review = data.reviews[0]
-  if (task) return {
+  if (task) return capacityIssue(data) ?? {
     title: task.title, description: [task.topic, task.estimated_minutes + ' min planned', task.deadline && 'Due ' + task.deadline,
       task.overridden && 'Prerequisite override'].filter(Boolean).join(' · '),
     href: '#learn/task/' + task.id, action: 'Log session',
