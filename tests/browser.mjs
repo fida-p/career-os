@@ -422,7 +422,7 @@ export async function runBrowser({ url, userId, owner, other, outDir, restoreArc
     await page.getByText('Update application',{exact:true}).click()
     await page.locator('[name=stage]').selectOption('applied')
     await page.locator('[name=next_action]').fill('Prepare interview')
-    await button('Save record').click()
+    await page.locator('.progress-record').getByRole('button',{name:'Save record',exact:true}).click()
     await page.locator('.progress-record .progress-copy').filter({hasText:/^Prepare interview$/}).waitFor()
     assert.equal((await read('application_updates'))[0].stage,'applied')
     await audit('Applications')
