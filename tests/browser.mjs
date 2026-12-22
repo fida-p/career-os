@@ -182,6 +182,33 @@ export async function runBrowser({ url, userId, owner, other, outDir, restoreArc
     await go('today')
     await visible('Practice task')
     console.log('Warm local Today navigation in', Math.round(performance.now() - started), 'ms')
+    // Reduce availability after scheduling using the real disposable RPC.
+    // Today must recommend reviewing the plan, not undo the task or block actual logging.
+    const savedTasks = await read('study_tasks')
+    const capacityPlan = (await read('study_capacity_plans'))[0]
+    async function correctWeeklyCapacity(minutes) {
+      const response = await fetch(url + '/rpc/save_study_capacity_plan', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + owner, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_effective_from: capacityPlan.effective_from,
+          p_weekly_capacity_minutes: minutes, p_daily_minutes: [60,60,60,60,60,60,60],
+          p_correct_existing: true }),
+      })
+      assert.equal(response.status, 200)
+    }
+    await correctWeeklyCapacity(15)
+    await page.reload()
+    await page.getByRole('heading', { name: 'Review your study plan' }).waitFor()
+    await visible('15 min over the weekly limit')
+    assert.equal(await page.locator('.next-action').getByRole('link', { name: 'Review plan' }).count(), 1)
+    assert.equal(await page.locator('.next-action').getByRole('button', { name: 'Log session' }).count(), 0)
+    assert.equal(await button('Log session').count(), 1)
+    assert.deepEqual(await read('study_tasks'), savedTasks)
+    await audit('Today capacity conflict')
+    await correctWeeklyCapacity(240)
+    await page.reload()
+    await page.locator('.next-action').getByRole('heading', { name: 'Practice task' }).waitFor()
+    assert.deepEqual(await read('study_tasks'), savedTasks)
     await button('+ Add task').click()
     await label('Task title').fill('Cancelled draft')
     await button('15 minutes').click()

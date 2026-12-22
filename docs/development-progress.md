@@ -14,6 +14,14 @@
 
 The release includes Today entry forms, routine presets, Quick guide, Field Notes and visual updates. All four GitHub workflow runs passed for the deployed commit. ESLint, TypeScript and 50 tests passed locally with three pg_virtualenv skips. The integration and recovery results below apply to the same frontend files. Windows CI accepts the reviewed src tree for --check-tools only. Do not repeat the original rollout or publish the sample client. The following preview notes are historical.
 
+## v0.1 stabilization — Today capacity conflict
+
+A later availability correction can leave existing scheduled tasks over the daily or weekly limit. The Today next-action selector now uses the existing read-only weekly snapshot and the same ceiling used by its chart. Missing capacity directs the owner to Settings; daily or weekly over-allocation directs the owner to the planner with the calculated excess. Saved tasks, review entries and actual study records are not changed. The task-specific Field Notes context follows the actual recommendation rather than an incompatible task.
+
+Regression coverage includes lowered daily/weekly budgets, zero vs unset availability, exact limits, midweek capacity changes, completed tasks and recorded actual time. The disposable browser integration test now lowers the weekly capacity through the real RPC, verifies the warning and unchanged task records, restores capacity and verifies the task recommendation returns. No production or private data is used by the tests. The new over-capacity regression failed against the original model and passed with the fix. All 31 available dependency-free tests passed on the review copy; full lint, typecheck, build and browser/database integration were not rerun because the dependency cache and local database tooling were unavailable.
+
+This isolated change does not alter Auth, schema, RPCs, dependencies or the existing release/deployment tools. Prior owner acceptance remains open. The full browser and hosted test suites must be validated before any publication. No rollout or migration is authorized by this change.
+
 ## Local visual preview history after 844d20e
 
 Pending owner review. The preview keeps the existing five destinations and adds a custom landscape on Today and sign-in, a new wordmark symbol, light and dark palettes, study task status icons and a selectable weekly chart. The Quick guide links setup, planning, study and review. The new `#learn/independent` route reuses the existing session form. No database, RPC, access control, dependency or release tooling changes. The preview uses a separate disposable sample client outside this checkout. Never publish the sample build. No production updates were made.

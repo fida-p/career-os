@@ -9,8 +9,8 @@ CareerOS is a genuine personal-use engineering project developed to support the 
 ## Purpose
 
 - Real personal motivation: built to support lifelong learning, placement preparation, and professional growth
-- Evidence-based competency: track actual learning, verified assessments, and demonstrated ability
-- Adaptive learning and revision: spaced repetition, mistake tracking, and capacity-aware planning
+- Evidence-based learning: record actual sessions, notes, recall and supporting evidence; verified competency assessment is planned
+- Learning and revision: spaced repetition and capacity-aware planning; adaptive scheduling and mistake tracking are planned
 - Maintainable software engineering: strict TypeScript, business logic separate from UI, no unnecessary abstractions
 - Privacy-first, single-user architecture: owner-only access, no public registration, no personal data shared
 - Human-directed, AI-assisted development: AI proposes, human approves all material changes
@@ -47,7 +47,11 @@ Use Node 24. Read [deployment and configuration](docs/deployment.md) for the req
 
 ## Current Implementation Status
 
-The owner-only React workspace uses Supabase Auth and PostgreSQL with row-level security. See [development progress](docs/development-progress.md) for the current scope, verification evidence and open release gates.
+The v0.1 owner-only React workspace uses Supabase Auth and PostgreSQL with row-level security. Roadmap versioning, study planning, learning sessions and notes, revision, course tracking and signed backup/recovery are implemented. Assessments, verified competency, advanced analytics, career workflows and AI mentoring are later requirements, not current features.
+
+The reviewed v0.1 database and frontend deployment are recorded in [development progress](docs/development-progress.md). Hosted owner login, refresh, cross-device persistence and protected export still require acceptance. The initial deployment procedure is historical: do not repeat the original database push or Pages publication. Follow [post-hosting checks](docs/finish-v01.md#3-after-hosting-verified) for the existing workspace.
+
+If a change to study availability makes today's plan exceed its daily or weekly limit, Today directs the owner to review the saved plan rather than recommending conflicting scheduled work. Actual study can still be logged; no task or elapsed-time record is automatically changed.
 
 ### First workflow
 
