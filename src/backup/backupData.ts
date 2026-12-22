@@ -22,11 +22,11 @@ export function inspectArchive(raw: string, expectedOwner?: string) {
   try { envelope = JSON.parse(raw) } catch { throw new BackupError('Select a valid JSON file.') }
   const payload = object(envelope) && envelope.payload
   if (!object(envelope) || typeof envelope.mac !== 'string' || !/^[0-9a-f]{64}$/.test(envelope.mac)
-    || !object(payload) || payload.format !== 'CareerOS' || payload.version !== 1
+    || !object(payload) || payload.format !== 'CareerOS' || (payload.version !== 1 && payload.version !== 2)
     || typeof payload.owner !== 'string' || (expectedOwner && payload.owner !== expectedOwner)
     || !object(payload.tables) || !Array.isArray(payload.tables['public.profiles'])
     || payload.tables['public.profiles'].length !== 1) {
-    throw new BackupError('Expected a CareerOS v1 backup. Download a new copy if needed.')
+    throw new BackupError('Expected a CareerOS v1 or v2 backup. Download a new copy if needed.')
   }
 }
 

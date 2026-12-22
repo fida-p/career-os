@@ -125,3 +125,4 @@ main:focus { outline: none; }
   .mobile-brand .brand { gap: 5px; font-size: 17px; }
   .mobile-brand .brand-mark, .mobile-brand .icon { width: 24px; height: 24px; }
 }
+.more-menu { display:grid; gap:4px; max-width:520px; }
