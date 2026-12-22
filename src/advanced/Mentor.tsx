@@ -59,7 +59,7 @@ export default function Mentor(context:Context){
  if(error)return <section className="panel"><p role="alert">Mentor could not load the workspace. Review your profile timezone or connection. All manual workflows remain available.</p><button className="button" onClick={()=>setRetry(n=>n+1)}>Retry</button></section>
  if(!data)return <p role="status">Reading saved records…</p>
  return <div className="progress-layout"><section className="progress-intro"><h2>Private learning mentor</h2><p>Rule-based guidance using saved CareerOS records. No generative AI, model fees, external requests or automatic edits.</p></section>
- <label>Mentor mode <select value={mode} onChange={e=>setMode(e.target.value as Mode)}>{(['Coach','Tutor','Examiner','Project supervisor','Career strategist'] as const).map(m=><option key={m}>{m}</option>)}</select></label>
+ <label htmlFor="mentor-mode">Mentor mode</label><select id="mentor-mode" value={mode} onChange={e=>setMode(e.target.value as Mode)}>{(['Coach','Tutor','Examiner','Project supervisor','Career strategist'] as const).map(m=><option key={m}>{m}</option>)}</select>
  {recommendations(data,mode).map(a=><section className="panel" key={a.title}><h2>{a.title}</h2><p>{a.reason}</p><a className="button" href={a.href}>{a.label}</a></section>)}
  </div>
 }
