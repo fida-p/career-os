@@ -35,7 +35,7 @@ jobs:
           set -euo pipefail
           dir="$RUNNER_TEMP/careeros-postgrest"
           mkdir -p "$dir"
-          asset=postgrest-v16.8-linux-static-x64.tar.xz
+          asset=postgrest-v16.8-linux-static-x86-64.tar.xz
           gh release download v16.8 -R PostgREST/postgrest --pattern "$asset" --dir "$dir"
           digest="$(gh api repos/PostgREST/postgrest/releases/tags/v16.8 --jq ".assets[] | select(.name == \"$asset\") | .digest")"
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
