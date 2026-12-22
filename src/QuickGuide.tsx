@@ -16,6 +16,7 @@ export default function QuickGuide() {
         <li><a onClick={close} href="#plan/new">Plan one task</a><p>On Today, choose Add task. Enter a title and check the date and minutes. Open the optional details to link a roadmap topic for review.</p></li>
         <li><a onClick={close} href="#today">Return to Today</a><p>When you finish studying, choose Log session. Enter the time you spent and what you learned. Tick Complete this task if you’re done.</p></li>
         <li><a onClick={close} href="#review">Review a topic</a><p>After your first session on a linked topic, test what you remember here. Your answer sets the next review date.</p></li>
+        <li><a onClick={close} href="#review/assessments">Collect learning evidence</a><p>Record assessment attempts, competency decisions and mistakes from Review. Use Build and Career for project and application history.</p></li>
       </ol>
       <p>Already studied without a plan? <a href="#learn/independent" onClick={close}>Log independent study</a>.</p>
     </dialog>

@@ -22,6 +22,10 @@ Regression coverage includes lowered daily/weekly budgets, zero vs unset availab
 
 This isolated change does not alter Auth, schema, RPCs, dependencies or the existing release/deployment tools. Prior owner acceptance remains open. The full browser and hosted test suites must be validated before any publication. No rollout or migration is authorized by this change.
 
+## Completion branch — learning evidence and career workflows
+
+The separate `test/careeros-completion` review branch extends the stabilized v0.1 candidate with the assessment bank, linked competency evidence, mistake and corrective-practice journal, project milestones, career application timeline, interview records, period reviews and real-record study charts. Two additive migrations introduce private answer storage, owner-scoped records, replay-safe grading/evidence RPCs and archive v2. No live schema, Auth, frontend or original branch was modified. All 62 frontend tests and 411 database assertions passed on the initial upgrade commit `b0e2416bff15a7d3bd3851efa94314a5824ff74a`; follow-up commits must be checked independently. The existing browser harness is extended with new workflows but the full authenticated browser run is not yet verified. See [completion upgrade](completion-upgrade.md) for rollout requirements and unimplemented PRD scope.
+
 ## Local visual preview history after 844d20e
 
 Pending owner review. The preview keeps the existing five destinations and adds a custom landscape on Today and sign-in, a new wordmark symbol, light and dark palettes, study task status icons and a selectable weekly chart. The Quick guide links setup, planning, study and review. The new `#learn/independent` route reuses the existing session form. No database, RPC, access control, dependency or release tooling changes. The preview uses a separate disposable sample client outside this checkout. Never publish the sample build. No production updates were made.

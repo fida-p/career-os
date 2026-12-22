@@ -144,15 +144,16 @@ function Insights({context,data,saved}: View) {
   </div>
 }
 export default function ProgressWorkspace(context: Context) {
-  const {client,userId,route}=context
+  const {client,userId}=context
+  const route = context.route.startsWith('insights') ? 'insights' : context.route
   const [result,setResult]=useState<{data?:Progress;error?:boolean}>({})
   const [revision,setRevision]=useState(0)
   const [loading,setLoading]=useState(true)
   useEffect(()=>{
     const controller=new AbortController()
-    loadProgress({client,userId,route:''},controller.signal).then(data=>{if(!controller.signal.aborted){setResult({data});setLoading(false)}}).catch(()=>{if(!controller.signal.aborted){setResult({error:true});setLoading(false)}})
+    loadProgress({client,userId,route},controller.signal).then(data=>{if(!controller.signal.aborted){setResult({data});setLoading(false)}}).catch(()=>{if(!controller.signal.aborted){setResult({error:true});setLoading(false)}})
     return ()=>controller.abort()
-  },[client,userId,revision])
+  },[client,userId,route,revision])
   const saved=()=>{setRevision(n=>n+1);setLoading(true)}
   if(result.error) return <section className="panel"><h2>Workspace unavailable</h2><p>The upgrade may not be installed, or the connection failed. Existing records have not been changed by this read.</p><button className="button" onClick={saved}>Retry</button></section>
   if(!result.data) return <p role="status">Loading workspace…</p>

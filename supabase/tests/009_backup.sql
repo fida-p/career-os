@@ -9,7 +9,7 @@ do $$ begin
     raise exception 'Refusing to run in a provisioned workspace';
   end if;
 end $$;
-select plan(34);
+select plan(37);
 insert into auth.users(id,email) values
   ('10000000-0000-4000-8000-000000000001','archive@example.invalid'),
   ('10000000-0000-4000-8000-000000000002','restore@example.invalid');
@@ -92,7 +92,21 @@ begin raise exception 'Synthetic failure' using errcode='23514'; end $$;
 create trigger test_late_failure before insert on public.course_completions for each row execute function public.test_late_failure();
 set local request.jwt.claim.sub='10000000-0000-4000-8000-000000000002';
 set local request.jwt.claims='{"role":"authenticated","sub":"10000000-0000-4000-8000-000000000002"}';
+-- Derive a valid historical-format archive using the synthetic signing key.
+do $$
+declare payload jsonb; signing_key bytea;
+begin
+  payload := (current_setting('test.archive')::jsonb->'payload') || '{"version":1}'::jsonb;
+  payload := jsonb_set(payload,'{tables}',(select jsonb_object_agg(key,value)
+    from jsonb_each(payload->'tables') where key=any(careeros_private.backup_tables_v1())));
+  select secret into strict signing_key from careeros_private.backup_keys where purpose='sign';
+  perform set_config('test.legacy',jsonb_build_object('payload',payload,'mac',
+     encode(extensions.hmac(convert_to(payload::text,'UTF8'),signing_key,'sha256'),'hex'))::text,true);
+end $$;
 set local role authenticated;
+select is(public.restore_workspace(current_setting('test.legacy'))->>'ready','true','Authenticated v1 archive remains eligible');
+select is(public.restore_workspace(current_setting('test.legacy'))#>>'{counts,public.assessment_questions}','0','Historical archive has no v2 rows');
+select throws_ok($$select public.restore_workspace(replace(current_setting('test.legacy'),'Synthetic goal','Changed legacy goal'))$$,'22023',null::text,'Tampered legacy signature rejected');
 select is(public.restore_workspace(current_setting('test.archive'))->>'ready','true','Empty target ready');
 select is((select count(*) from public.roadmaps),0::bigint,'Preview has no writes');
 select throws_ok($$select public.restore_workspace(current_setting('test.archive'),true)$$,'22023',null::text,'Late failure aborts restore');
