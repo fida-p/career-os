@@ -5,6 +5,10 @@ Requirement IDs are stable references from the PRD. Do not duplicate the PRD her
 
 Priority notation from PRD §2: **E0** = essential to first usable release (v0.1); **E1** = essential to full planned product, added after v0.1; **O** = optional enhancement after demonstrated need; **F** = future/conditional.
 
+## Current completion candidate
+
+The [final release guide](final-release.md) records the additional implementation and explicit remaining limits after the earlier tracker assessment below. Hosted owner acceptance is still required; no full-PRD compliance claim is made.
+
 ## Functional Requirements (§4–§9)
 
 | Req ID | Title | Release | Priority | Status | Verification |

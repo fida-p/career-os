@@ -13,6 +13,7 @@ const Learn = lazy(() => import('./learning/Learn'))
 const Review = lazy(() => import('./learning/Review'))
 const Courses = lazy(() => import('./courses/Courses'))
 
+const Lifecycle = lazy(() => import('./advanced/Lifecycle'))
 const Mentor = lazy(() => import('./advanced/Mentor'))
 const AdvancedWorkspace = lazy(() => import('./advanced/AdvancedWorkspace'))
 const ProgressWorkspace = lazy(() => import('./progress/ProgressWorkspace'))
@@ -110,7 +111,7 @@ function Workspace({ theme, setTheme, signOut, client, userId }: { theme: Theme;
   const courses = route.split('/')[1] === 'courses'
   const advanced = ['career/readiness','build/evidence','learn/credentials','career/growth'].includes(route)
   const title = page[0].toUpperCase() + page.slice(1)
-  const practice = ['review/assessments','review/competency','review/mistakes','review/practice'].includes(route)
+  const practice = ['review/assessments','review/competency','review/mistakes','review/practice','review/lifecycle'].includes(route)
   useEffect(() => {
     const update = () => setRoute(readRoute())
     window.addEventListener('hashchange', update)
@@ -154,12 +155,12 @@ function Workspace({ theme, setTheme, signOut, client, userId }: { theme: Theme;
                 <a href="#review" aria-current={!practice ? 'page' : undefined}>Revision</a>
                 <a href="#review/assessments" aria-current={route==='review/assessments'?'page':undefined}>Assessments</a>
                 <a href="#review/competency" aria-current={route==='review/competency'?'page':undefined}>Competency</a>
-                <a href="#review/mistakes" aria-current={route==='review/mistakes'?'page':undefined}>Mistakes</a><a href="#review/practice" aria-current={route==='review/practice'?'page':undefined}>Practice lab</a>
+                <a href="#review/mistakes" aria-current={route==='review/mistakes'?'page':undefined}>Mistakes</a><a href="#review/practice" aria-current={route==='review/practice'?'page':undefined}>Practice lab</a><a href="#review/lifecycle" aria-current={route==='review/lifecycle'?'page':undefined}>Lifecycle</a>
               </nav>}
               {page === 'build' && <nav className="subnav" aria-label="Build views"><a href="#build" aria-current={route==='build'?'page':undefined}>Projects</a><a href="#build/evidence" aria-current={route==='build/evidence'?'page':undefined}>Evidence & portfolio</a></nav>}
               {page === 'career' && <nav className="subnav" aria-label="Career views"><a href="#career" aria-current={route==='career'?'page':undefined}>Applications</a><a href="#career/interviews" aria-current={route==='career/interviews'?'page':undefined}>Interviews</a><a href="#career/readiness" aria-current={route==='career/readiness'?'page':undefined}>Readiness</a><a href="#career/growth" aria-current={route==='career/growth'?'page':undefined}>Growth</a></nav>}
             </header>
-            {page==='mentor' ? <Mentor key={route} {...context}/> : advanced ? <AdvancedWorkspace key={route} {...context}/> : page === 'plan' ? (roadmaps ? <Roadmaps {...context}/> : <Planner {...context}/>) :
+            {route==='review/lifecycle' ? <Lifecycle key={route} {...context}/> : page==='mentor' ? <Mentor key={route} {...context}/> : advanced ? <AdvancedWorkspace key={route} {...context}/> : page === 'plan' ? (roadmaps ? <Roadmaps {...context}/> : <Planner {...context}/>) :
               page === 'learn' ? (courses ? <Courses {...context}/> : <Learn key={route} {...context}/>) :
               page === 'review' && !practice ? <Review key={route} {...context}/> :
               page === 'more' ? <nav className="more-menu panel" aria-label="Other workspace views">{destinations.slice(4).map(d=><a className="nav-item" key={d.icon} href={'#'+d.icon}><Icon name={d.icon}/>{d.label}</a>)}</nav> :

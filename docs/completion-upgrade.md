@@ -1,4 +1,6 @@
-# Learning evidence and career workspace — review candidate
+# Learning evidence and career workspace — historical milestone
+
+For the broader current release candidate and updated migration/backup guidance, see [final release guide](final-release.md).
 
 This additive release candidate extends the existing v0.1 workspace. It is not a claim that the entire Master PRD is implemented. The existing owner, roadmap versions, tasks, notes, spaced-repetition records, course progress and signed v1 backup history are preserved. No live database or published site was changed.
 

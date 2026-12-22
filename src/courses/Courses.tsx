@@ -1,3 +1,7 @@
+import { EntryForm } from '../progress/Forms'
+import { date,field,options,select } from '../progress/fields'
+import { latest,newest } from '../progress/model'
+import { coverageFor,weightedProgress } from './analysis'
 import { useEffect, useState } from 'react'
 import { availability, loadCourses, progress, saveRecord, type Catalog, type Context, type Course, type Data, type Records, type Version } from './courseData'
 import { CatalogEditor, ContentEditor, EnrollmentEditor, type EditorProps } from './Forms'
@@ -28,6 +32,8 @@ function CourseDetail({ data,course,versionId,ctx,saved,cancel,edit }: EditorPro
   const version = versionId ? versions.find(v => v.id===versionId) : versions[0]
   const lessons = data.activities.filter(a => a.version_id===version?.id)
   const reports = data.course_reports.filter(r => r.version_id===version?.id)
+  const weighted=weightedProgress(lessons,data.completions,data.weights,!!version?.structure_known)
+  const prior=versions.find(v=>version&&v.version_number<version.version_number)
   const controls = { ctx, data, saved, cancel: () => { setAction(null); cancel() } }
   const path = '#learn/courses/' + course.id
   if (action==='version') return <ContentEditor {...controls} course={course}/>
@@ -54,8 +60,9 @@ function CourseDetail({ data,course,versionId,ctx,saved,cancel,edit }: EditorPro
       </div>
       {version.deadline && <p>Deadline {version.deadline}</p>}
       <Mappings data={data} version={version}/>
+      {prior&&<details><summary>Compare with v{prior.version_number}</summary><p className="muted">Titles are compared for review only. Earlier completion stays linked to its original version.</p><p>Added titles: {lessons.filter(a=>!data.activities.some(b=>b.version_id===prior.id&&b.title===a.title)).map(a=>a.title).join(', ')||'None'}</p><p>Removed titles: {data.activities.filter(a=>a.version_id===prior.id&&!lessons.some(b=>b.title===a.title)).map(a=>a.title).join(', ')||'None'}</p><p>Previous mappings: {data.mappings.filter(m=>m.version_id===prior.id).length} · Current mappings: {data.mappings.filter(m=>m.version_id===version.id).length}</p><a href={path+'/'+prior.id}>Open prior version and record history</a></details>}
       <div className="settings-heading">
-        <p>{progress(lessons,data.completions,version.structure_known)}</p>
+        <div><p>{progress(lessons,data.completions,version.structure_known)}</p>{weighted&&<p>Weighted progress · {weighted.percent}% ({weighted.earned}/{weighted.total} required weight)</p>}</div>
         <button className="button" onClick={() => setAction('report')}>Report progress</button>
       </div>
       {reports.map(r => <p key={r.id}>Manual · {r.percent}% · {r.source} · {r.reported_on}</p>)}
@@ -73,6 +80,7 @@ function CourseDetail({ data,course,versionId,ctx,saved,cancel,edit }: EditorPro
           <p className="muted">{a.kind} · {a.required ? 'Required' : 'Optional'}
             {a.parent_id && ' · In ' + lessons.find(parent => parent.id===a.parent_id)?.title}</p>
           <Mappings data={data} version={version} activity={a.id}/>
+          {a.required&&<><p className="muted">Current progress weight: {latest(data.weights,w=>w.activity_id===a.id)?.weight??1}</p><EntryForm context={{...ctx,route:'learn/courses'}} saved={()=>saved()} target="course_activity_weights" title="Set or revise progress weight" map={v=>({...v,activity_id:a.id,weight:Number(v.weight)})} fields={[select('weight','Weight',Array.from({length:100},(_,i)=>({value:String(i+1),label:String(i+1)}))),field('rationale','Reason for weighting',1000)]}/>{data.weights.some(w=>w.activity_id===a.id)&&<details><summary>Weight history</summary>{newest(data.weights.filter(w=>w.activity_id===a.id)).map(w=><p key={w.id}>{w.weight} · {w.rationale} · {w.created_at.slice(0,10)}</p>)}</details>}</>}
           {done && <p>Completed {done.completed_on}</p>}
           {tasks.map(t => t.status==='scheduled' ?
             <a key={t.id} href={'#learn/task/' + t.id}>Log session · {t.scheduled_date}</a> :
@@ -107,10 +115,10 @@ function CatalogPage({ ctx, data, route, saved }: Omit<EditorProps,'cancel'> & {
   return <>
     <nav className="settings-inline" aria-label="Course catalog">
       {tabs.map(t => <a key={t.key} href={t.path} className={'button' + (t.key===tab.key ? ' primary' : '')}
-        aria-current={t.key===tab.key ? 'page' : undefined}>{t.name}</a>)}
+        aria-current={t.key===tab.key && route!=='learn/courses/coverage' ? 'page' : undefined}>{t.name}</a>)}<a className="button" href="#learn/courses/coverage" aria-current={route==='learn/courses/coverage'?'page':undefined}>Coverage & gaps</a>
     </nav>
     <section className="settings-panel">
-      {editing ? <CatalogEditor {...props} label={tab.label} table={tab.key} entry={editing==='new' ? undefined : editing}/> :
+      {route==='learn/courses/coverage' ? <Coverage data={data}/> : editing ? <CatalogEditor {...props} label={tab.label} table={tab.key} entry={editing==='new' ? undefined : editing}/> :
        selected ? <CourseDetail {...props} course={selected} versionId={versionId} edit={() => setEditing(selected)}/> :
        tab.key==='courses' && page ? <p role="alert">Course unavailable.</p> : <>
         <div className="settings-heading">
@@ -132,11 +140,13 @@ function CatalogPage({ ctx, data, route, saved }: Omit<EditorProps,'cancel'> & {
               <p>Coverage {item.coverage} · Renewal {item.renewal ?? 'unknown'} · {item.cost===null ? 'Cost unknown' : item.cost + ' ' + item.currency}</p>
               {item.recommended_limit && <p>Suggested limit of {item.recommended_limit} active courses at this provider.</p>}
             </>}
-            {'verification' in item && <>
-              <p>{availability(item,data.today)} · Deadline {item.deadline ?? 'unknown'}</p>
-              <p>Learning {item.learning_cost ?? 'unknown'} · Certificate {item.certificate_cost ?? 'unknown'} · Exam {item.exam_cost ?? 'unknown'}</p>
-              <a href={item.url} target="_blank" rel="noreferrer">Official source</a>
-            </>}
+            {'verification' in item && (()=>{const check=latest(data.checks,c=>c.opportunity_id===item.id);const effective=check??item;return <>
+              <p>{availability(effective,data.today)} · Deadline {effective.deadline ?? 'unknown'}</p>
+              <p>Learning {effective.learning_cost ?? 'unknown'} · Certificate {effective.certificate_cost ?? 'unknown'} · Exam {effective.exam_cost ?? 'unknown'}</p>
+              <a href={check?.source_url??item.url} target="_blank" rel="noreferrer">Official source</a>
+              <EntryForm context={{...ctx,route}} saved={()=>saved()} target="opportunity_checks" title="Record source recheck" map={v=>({...v,opportunity_id:item.id,source_url:v.source_url??item.url})} fields={[date('checked_on','Checked on',false,data.today??undefined),select('verification','Result',options(['unverified','verified','outdated','unavailable'])),date('deadline','Deadline',true),field('learning_cost','Learning cost',500,true),field('certificate_cost','Certificate fee',500,true),field('exam_cost','Exam fee',500,true),{key:'source_url',label:'Source checked',type:'url',max:2048,initial:item.url},field('notes','Source observations',2000)]}/>
+              {check&&<details><summary>Verification history</summary>{newest(data.checks.filter(c=>c.opportunity_id===item.id)).map(c=><p key={c.id}>{c.checked_on} · {c.verification} · {c.notes}</p>)}</details>}
+            </>})()}
             {archive===item.id ? <>
               <p>{item.archived ? 'Restore this record?' : 'Archive this record? Existing links and history are kept.'}</p>
               <div className="settings-inline">
@@ -153,6 +163,13 @@ function CatalogPage({ ctx, data, route, saved }: Omit<EditorProps,'cancel'> & {
       </>}
     </section>
   </>
+}
+
+function Coverage({data}:{data:Data}){
+  const [topic,setTopic]=useState('')
+  const visible=data.topics.filter(t=>data.roadmaps.some(r=>r.id===t.version_id)&&(!topic||topic===t.id))
+  return <><h2>Coverage and skill gaps</h2><p className="muted">Mapped content, completed activities and competency decisions are different. Recommendations are based only on your saved course mappings, not scraped opportunities or automatic mastery.</p><label>Topic <select value={topic} onChange={e=>setTopic(e.target.value)}><option value="">All published topics</option>{data.topics.filter(t=>data.roadmaps.some(r=>r.id===t.version_id)).map(t=><option key={t.id} value={t.id}>{t.title}</option>)}</select></label>
+  {visible.map(t=>{const c=coverageFor(t.id,data.mappings,data.completions);const level=latest(data.competency,e=>e.roadmap_topic_id===t.id);const recommendations=data.course_versions.filter(v=>c.versions.includes(v.id)&&!['completed','dropped'].includes(v.status)&&data.courses.some(course=>course.id===v.course_id&&!course.archived)).sort((a,b)=>(b.priority??0)-(a.priority??0)||a.title.localeCompare(b.title)).slice(0,3);return <article key={t.id} className="course-row"><h3>{t.title}</h3><p>{c.completed}/{c.mapped} mapped activities completed · {c.versions.length} mapped course versions · {level?'Recorded L'+level.level:'Unassessed'}</p>{c.versions.length>1&&<p className="muted">Overlapping course mappings: check whether additional lessons are redundant or complementary.</p>}{(!level||level.level<3)&&recommendations.map(v=><p key={v.id}><a href={'#learn/courses/'+v.course_id+'/'+v.id}>{v.title} v{v.version_number}</a> · mapped to this topic · cost: {data.courses.find(c=>c.id===v.course_id)?.access_cost??'unknown'}</p>)}{!c.versions.length&&<a href="#learn/courses">Map a relevant course</a>}<a href="#review/competency">Review actual competency</a></article>})}</>
 }
 
 export default function Courses({client,userId,route}: Context & {route:string}) {

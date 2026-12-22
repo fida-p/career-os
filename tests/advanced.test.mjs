@@ -26,3 +26,10 @@ test('credential expiry and verified portfolio note boundaries are explicit',()=
  const summary=safePortfolio({title:'Project',problem:'Real problem',success_criteria:'Test',repository_url:null},[{title:'Failed deployment',kind:'deployment',details:'broken',outcome:'failed',evidence_url:'https://example.invalid',provenance:'guided'}])
  assert.ok(!summary.includes('Failed deployment'));assert.ok(summary.includes('No verified artifacts'))
 })
+import {weightedProgress,coverageFor} from '../src/courses/analysis.ts'
+test('weighted progress distinguishes required count, optional completion and unknown structure',()=>{
+ const lessons=[{id:'a',required:true},{id:'b',required:true},{id:'c',required:false}]
+ assert.equal(weightedProgress(lessons,[{activity_id:'a'},{activity_id:'c'}],[{id:'w',created_at:'2026-01-01',activity_id:'b',weight:3,rationale:'larger'}],true).percent,25)
+ assert.equal(weightedProgress(lessons,[],[],false),null)
+ assert.deepEqual(coverageFor('t',[{version_id:'v',activity_id:'a',roadmap_topic_id:'t'},{version_id:'v',activity_id:'a',roadmap_topic_id:'t'}],[{activity_id:'a'},{activity_id:'a'}]),{versions:['v'],mapped:1,completed:1})
+})

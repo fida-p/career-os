@@ -1,5 +1,6 @@
 import { ownerRows } from '../rows.ts'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import type {Weight,Check} from './analysis.ts'
 import { localDate } from '../capacityData.ts'
 
 type Row = { id: string }
@@ -52,7 +53,7 @@ export function availability(item: Pick<Opportunity, 'verification' | 'deadline'
 export async function loadCourses({ client, userId }: Context, signal: AbortSignal) {
   const rows = <T>(table: string, fields = '*') => ownerRows<T>(client, userId, signal, table, fields)
   const [profile, providers, courses, versions, activities, mappings, completions, reports, subscriptions, opportunities,
-    roadmaps, topics, objectives, tasks] = await Promise.all([
+    roadmaps, topics, objectives, tasks, weights, checks, competency] = await Promise.all([
     client.from('profiles').select('timezone').eq('user_id',userId).abortSignal(signal).single(),
     rows<Provider>('course_providers'), rows<Course>('courses'), rows<Version>('course_versions'),
     rows<Activity>('course_activities'), rows<Mapping>('course_mappings'), rows<Completion>('course_completions'),
@@ -61,11 +62,13 @@ export async function loadCourses({ client, userId }: Context, signal: AbortSign
     rows<Row & { title: string; version_id: string }>('roadmap_topics','id,title,version_id'),
     rows<Row & { title: string; roadmap_topic_id: string; objective_id: string }>('roadmap_objectives','id,title,roadmap_topic_id,objective_id'),
     rows<Row & { scheduled_date: string; activity_id: string | null; status: string }>('study_tasks','id,scheduled_date,activity_id,status'),
+    rows<Weight>('course_activity_weights','id,created_at,activity_id,weight,rationale'),rows<Check>('opportunity_checks','id,created_at,opportunity_id,checked_on,verification,learning_cost,certificate_cost,exam_cost,deadline,source_url,notes'),
+    rows<{id:string;created_at:string;roadmap_topic_id:string;level:number}>('competency_events','id,created_at,roadmap_topic_id,level'),
   ])
   if (profile.error) throw new Error('Profile unavailable')
   const today = profile.data.timezone ? localDate(profile.data.timezone) : null
   return {
-    today, activities: activities.sort((a,b) => a.position - b.position), mappings, completions, tasks, topics, objectives,
+    today, weights, checks, competency, activities: activities.sort((a,b) => a.position - b.position), mappings, completions, tasks, topics, objectives,
     roadmaps: roadmaps.filter(r => r.status==='published'),
     course_providers: providers, courses, course_versions: versions.sort((a,b) => b.version_number - a.version_number),
     course_reports: reports.sort((a,b) => b.reported_on.localeCompare(a.reported_on)),
