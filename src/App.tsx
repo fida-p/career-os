@@ -13,9 +13,11 @@ const Learn = lazy(() => import('./learning/Learn'))
 const Review = lazy(() => import('./learning/Review'))
 const Courses = lazy(() => import('./courses/Courses'))
 
+const Mentor = lazy(() => import('./advanced/Mentor'))
+const AdvancedWorkspace = lazy(() => import('./advanced/AdvancedWorkspace'))
 const ProgressWorkspace = lazy(() => import('./progress/ProgressWorkspace'))
 
-type Page = 'today' | 'settings' | 'plan' | 'learn' | 'review' | 'build' | 'career' | 'insights' | 'more'
+type Page = 'today' | 'settings' | 'plan' | 'learn' | 'review' | 'build' | 'career' | 'insights' | 'mentor' | 'more'
 function readRoute() {
   const route = window.location.hash.slice(1)
   return route || 'today'
@@ -35,6 +37,7 @@ const icons: Record<IconName, ReactNode> = {
   career: <><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 11h8M8 15h5"/></>,
   insights: <><path d="M3 3v18h18M7 16v-4m5 4V8m5 8V5"/></>,
   more: <><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></>,
+  mentor: <><path d="M4 5h16v11H9l-5 4V5Z"/><path d="M8 9h8m-8 3h5"/></>,
   settings: <><circle cx="12" cy="12" r="3"/><path d="M12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4M5.6 18.4 7 17m10-10 1.4-1.4"/><circle cx="12" cy="12" r="7"/></>,
   sun: <><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></>,
   moon: <path d="M20 15.5A9 9 0 0 1 8.5 4 9 9 0 1 0 20 15.5Z"/>,
@@ -74,6 +77,7 @@ const destinations: { label: string; icon: Page }[] = [
   { label: 'Insights', icon: 'insights' },
   { label: 'Build', icon: 'build' },
   { label: 'Career', icon: 'career' },
+  { label: 'Mentor', icon: 'mentor' },
   { label: 'Settings', icon: 'settings' },
 ]
 
@@ -104,8 +108,9 @@ function Workspace({ theme, setTheme, signOut, client, userId }: { theme: Theme;
   const page = route === 'more' ? 'more' : destinations.find(d => d.icon === route.split('/')[0])?.icon ?? 'today'
   const roadmaps = route === 'plan/roadmaps'
   const courses = route.split('/')[1] === 'courses'
+  const advanced = ['career/readiness','build/evidence','learn/credentials','career/growth'].includes(route)
   const title = page[0].toUpperCase() + page.slice(1)
-  const practice = ['review/assessments','review/competency','review/mistakes'].includes(route)
+  const practice = ['review/assessments','review/competency','review/mistakes','review/practice'].includes(route)
   useEffect(() => {
     const update = () => setRoute(readRoute())
     window.addEventListener('hashchange', update)
@@ -142,18 +147,19 @@ function Workspace({ theme, setTheme, signOut, client, userId }: { theme: Theme;
                 <a href="#plan/roadmaps" aria-current={roadmaps ? 'page' : undefined}>Roadmaps</a>
               </nav>}
               {page === 'learn' && <nav className="subnav" aria-label="Learn views">
-                <a href="#learn" aria-current={!courses ? 'page' : undefined}>Study</a>
-                <a href="#learn/courses" aria-current={courses ? 'page' : undefined}>Courses</a>
+                <a href="#learn" aria-current={!courses && !advanced ? 'page' : undefined}>Study</a>
+                <a href="#learn/courses" aria-current={courses ? 'page' : undefined}>Courses</a><a href="#learn/credentials" aria-current={route==='learn/credentials'?'page':undefined}>Credentials</a>
               </nav>}
               {page === 'review' && <nav className="subnav" aria-label="Review views">
                 <a href="#review" aria-current={!practice ? 'page' : undefined}>Revision</a>
                 <a href="#review/assessments" aria-current={route==='review/assessments'?'page':undefined}>Assessments</a>
                 <a href="#review/competency" aria-current={route==='review/competency'?'page':undefined}>Competency</a>
-                <a href="#review/mistakes" aria-current={route==='review/mistakes'?'page':undefined}>Mistakes</a>
+                <a href="#review/mistakes" aria-current={route==='review/mistakes'?'page':undefined}>Mistakes</a><a href="#review/practice" aria-current={route==='review/practice'?'page':undefined}>Practice lab</a>
               </nav>}
-              {page === 'career' && <nav className="subnav" aria-label="Career views"><a href="#career" aria-current={route!=='career/interviews'?'page':undefined}>Applications</a><a href="#career/interviews" aria-current={route==='career/interviews'?'page':undefined}>Interviews</a></nav>}
+              {page === 'build' && <nav className="subnav" aria-label="Build views"><a href="#build" aria-current={route==='build'?'page':undefined}>Projects</a><a href="#build/evidence" aria-current={route==='build/evidence'?'page':undefined}>Evidence & portfolio</a></nav>}
+              {page === 'career' && <nav className="subnav" aria-label="Career views"><a href="#career" aria-current={route==='career'?'page':undefined}>Applications</a><a href="#career/interviews" aria-current={route==='career/interviews'?'page':undefined}>Interviews</a><a href="#career/readiness" aria-current={route==='career/readiness'?'page':undefined}>Readiness</a><a href="#career/growth" aria-current={route==='career/growth'?'page':undefined}>Growth</a></nav>}
             </header>
-            {page === 'plan' ? (roadmaps ? <Roadmaps {...context}/> : <Planner {...context}/>) :
+            {page==='mentor' ? <Mentor key={route} {...context}/> : advanced ? <AdvancedWorkspace key={route} {...context}/> : page === 'plan' ? (roadmaps ? <Roadmaps {...context}/> : <Planner {...context}/>) :
               page === 'learn' ? (courses ? <Courses {...context}/> : <Learn key={route} {...context}/>) :
               page === 'review' && !practice ? <Review key={route} {...context}/> :
               page === 'more' ? <nav className="more-menu panel" aria-label="Other workspace views">{destinations.slice(4).map(d=><a className="nav-item" key={d.icon} href={'#'+d.icon}><Icon name={d.icon}/>{d.label}</a>)}</nav> :

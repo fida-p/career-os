@@ -9,7 +9,7 @@ do $$ begin
     raise exception 'Refusing to run in a provisioned workspace';
   end if;
 end $$;
-select plan(37);
+select plan(41);
 insert into auth.users(id,email) values
   ('10000000-0000-4000-8000-000000000001','archive@example.invalid'),
   ('10000000-0000-4000-8000-000000000002','restore@example.invalid');
@@ -69,13 +69,17 @@ begin
     perform public.record_competency('30000000-0000-4000-8000-000000000003',topic,3::smallint,'30000000-0000-4000-8000-000000000002',null,'Independent response');
     insert into public.portfolio_projects(id,user_id,title,problem,success_criteria)
       values('30000000-0000-4000-8000-000000000004',auth.uid(),'Synthetic project','Example problem','Demonstrate the behavior');
+    insert into public.project_artifacts(id,user_id,project_id,kind,title,details,outcome,provenance,evidence_url)
+      values(gen_random_uuid(),auth.uid(),'30000000-0000-4000-8000-000000000004','test','Tests','Verified','verified','independent','https://example.invalid/tests');
+    insert into public.credentials(id,user_id,title,issuer,kind,course_version_id,roadmap_topic_id)
+      values(gen_random_uuid(),auth.uid(),'Synthetic certificate','Issuer','course certificate',version,topic);
     file := public.export_workspace();
     raise exception using errcode='P9010';
   exception when sqlstate 'P9010' then null;
   end;
   perform set_config('test.archive',file,true);
 end $$;
-select is(current_setting('test.archive')::jsonb#>>'{payload,version}','2','Versioned archive');
+select is(current_setting('test.archive')::jsonb#>>'{payload,version}','3','Versioned archive');
 select is(jsonb_array_length(current_setting('test.archive')::jsonb#>'{payload,tables,public.profiles}'),1,'Only own records included');
 select ok(not (current_setting('test.archive')::jsonb#>'{payload,tables}' ?| array['auth.users','careeros_private.backup_keys','careeros_private.owner_registry']),'No auth records, keys or registry');
 select is(public.restore_workspace(current_setting('test.archive'))->>'ready','false','Validation alone grants no recovery rights');
@@ -102,8 +106,15 @@ begin
   select secret into strict signing_key from careeros_private.backup_keys where purpose='sign';
   perform set_config('test.legacy',jsonb_build_object('payload',payload,'mac',
      encode(extensions.hmac(convert_to(payload::text,'UTF8'),signing_key,'sha256'),'hex'))::text,true);
+  payload := (current_setting('test.archive')::jsonb->'payload') || '{"version":2}'::jsonb;
+  payload := jsonb_set(payload,'{tables}',(select jsonb_object_agg(key,value)
+    from jsonb_each(payload->'tables') where key=any(careeros_private.backup_tables_v2())));
+  perform set_config('test.legacy_v2',jsonb_build_object('payload',payload,'mac',
+     encode(extensions.hmac(convert_to(payload::text,'UTF8'),signing_key,'sha256'),'hex'))::text,true);
 end $$;
 set local role authenticated;
+select is(public.restore_workspace(current_setting('test.legacy_v2'))->>'ready','true','Authenticated v2 archive remains eligible');
+select is(public.restore_workspace(current_setting('test.legacy_v2'))#>>'{counts,public.credentials}','0','v2 has no v3 credential rows');
 select is(public.restore_workspace(current_setting('test.legacy'))->>'ready','true','Authenticated v1 archive remains eligible');
 select is(public.restore_workspace(current_setting('test.legacy'))#>>'{counts,public.assessment_questions}','0','Historical archive has no v2 rows');
 select throws_ok($$select public.restore_workspace(replace(current_setting('test.legacy'),'Synthetic goal','Changed legacy goal'))$$,'22023',null::text,'Tampered legacy signature rejected');
@@ -123,6 +134,8 @@ select is((select count(*) from public.assessment_attempts),1::bigint,'Assessmen
 select is(public.read_assessment_feedback('30000000-0000-4000-8000-000000000002'),'4','Private expected answer rebound to restored owner');
 select is((select level from public.competency_events),3::smallint,'Competency evidence retained');
 select is((select count(*) from public.portfolio_projects),1::bigint,'Project retained');
+select is((select count(*) from public.project_artifacts),1::bigint,'Typed artifact retained');
+select is((select count(*) from public.credentials),1::bigint,'Credential retained with course link');
 select is((select count(*) from public.course_completions),1::bigint,'Course completion retained');
 select ok((select bool_and(snapshot->>'user_id'=auth.uid()::text) from public.study_task_history),'Snapshot ownership rebound');
 select is((select preferences->>'number' from public.profiles),'12345678901234567890','Exact values preserved');

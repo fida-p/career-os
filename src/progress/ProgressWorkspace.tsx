@@ -1,3 +1,4 @@
+import Practice from '../advanced/Practice'
 import { useEffect, useState, type ReactNode } from 'react'
 import type { Context } from '../learning/data.ts'
 import { resourceHref } from '../learning/data.ts'
@@ -47,15 +48,15 @@ function Feedback({context,id}: {context:Context;id:string}) {
 }
 function Assessments({context,data,saved}: View) {
   return <div className="progress-layout">
-    <section className="progress-intro"><h2>Practice by topic</h2><p>Attempt a question before revealing its answer. Exact checks compare trimmed, case-insensitive text; open-ended work uses your own written rubric review.</p></section>
+    <section className="progress-intro"><h2>Practice by topic</h2><p>Attempt a question before revealing its answer. Exact checks compare trimmed, case-insensitive text. Numeric checks compare decimal or fraction values exactly; open-ended work uses your written rubric review.</p></section>
     <section className="panel">
       <h2>Question bank <span className="meta">{data.questions.length}</span></h2>
       {topicOptions(data,true).length ? <EntryForm context={context} saved={saved} title="Add a question" target="create_assessment_question" rpc map={rpcMap} fields={[
         select('topic','Published roadmap topic',topicOptions(data,true)),field('prompt','Question'),
-        select('grading','Grading method',[{value:'exact',label:'Exact text match'},{value:'rubric',label:'Manual rubric'}]),field('solution','Expected answer or grading rubric')
+        select('grading','Grading method',[{value:'exact',label:'Exact text match'},{value:'rubric',label:'Manual rubric (code, explanation, project)'},{value:'numeric',label:'Exact numeric (decimal or fraction)'}]),field('solution','Expected answer or grading rubric')
       ]}/> : <Empty>Publish a <a href="#plan/roadmaps">roadmap</a> to create topic-specific questions.</Empty>}
       {!data.questions.length && <Empty>No questions yet.</Empty>}
-      {data.questions.map(q=><article className="progress-record" key={q.id}><p className="meta">{topicTitle(data,q.roadmap_topic_id)} · {q.grading==='exact'?'Exact check':'Rubric'}</p><h3>{q.prompt}</h3>
+      {data.questions.map(q=><article className="progress-record" key={q.id}><p className="meta">{topicTitle(data,q.roadmap_topic_id)} · {q.grading==='exact'?'Exact check':q.grading==='numeric'?'Numeric equivalence':'Rubric'}</p><h3>{q.prompt}</h3>
         <EntryForm context={context} saved={saved} title="Attempt question" submitLabel="Submit answer" target="submit_assessment_attempt" rpc map={v=>({...rpcMap(v),p_question:q.id})} fields={[field('answer','Your response'),select('assistance','How did you answer?',options(['independent','assisted']))]}/>
         <details><summary>Attempt history ({data.attempts.filter(a=>a.question_id===q.id).length})</summary>
           {data.attempts.filter(a=>a.question_id===q.id).map(a=><div key={a.id} className="progress-history"><div className="progress-heading"><strong>{outcome(data,a)}</strong><span className="meta">{a.assistance} · {a.created_at.slice(0,10)}</span></div><p className="progress-copy">{a.answer}</p><Feedback context={context} id={a.id}/>
@@ -159,6 +160,6 @@ export default function ProgressWorkspace(context: Context) {
   if(!result.data) return <p role="status">Loading workspace…</p>
   const props={context,data:result.data,saved}
   return <><p className="sr-only" role="status">{loading?'Refreshing records…':'Records loaded.'}</p>
-    {route==='review/assessments'?<Assessments {...props}/>:route==='review/competency'?<Competency {...props}/>:route==='review/mistakes'?<Mistakes {...props}/>:route.startsWith('build')?<Projects {...props}/>:route.startsWith('career')?<Career {...props}/>:<Insights {...props}/>}
+    {route==='review/practice'?<Practice {...props}/>:route==='review/assessments'?<Assessments {...props}/>:route==='review/competency'?<Competency {...props}/>:route==='review/mistakes'?<Mistakes {...props}/>:route.startsWith('build')?<Projects {...props}/>:route.startsWith('career')?<Career {...props}/>:<Insights {...props}/>}
   </>
 }

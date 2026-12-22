@@ -3,7 +3,7 @@ import { localDate } from '../capacityData.ts'
 import { ownerRows } from '../rows.ts'
 import { newest, type EventRow } from './model.ts'
 
-export type Question = EventRow & { roadmap_topic_id: string; prompt: string; grading: 'exact' | 'rubric' }
+export type Question = EventRow & { roadmap_topic_id: string; prompt: string; grading: 'exact' | 'rubric' | 'numeric' }
 export type Attempt = EventRow & { question_id: string; answer: string; assistance: string; matched: boolean | null }
 export type Evaluation = EventRow & { attempt_id: string; passed: boolean; evidence: string }
 export type Competency = EventRow & { roadmap_topic_id: string; level: number; attempt_id: string | null; session_id: string | null; rationale: string }
